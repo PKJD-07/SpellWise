@@ -12,6 +12,7 @@
 
 # Package Files #
 *.jar
+!lib/*.jar
 *.war
 *.nar
 *.ear
@@ -22,3 +23,9 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# SpellWise
+# Note: jars in lib/ are committed on purpose so teammates don't need to download them.
+bin/
+data/user_words.txt
+CLAUDE.md
