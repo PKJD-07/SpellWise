@@ -1,6 +1,7 @@
 package com.spellwise.distance;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -85,6 +86,45 @@ class EditDistanceTest {
                 assertEquals(matrix.getDistance(), edits, algorithm.name() + ": " + a + " / " + b);
             }
         }
+    }
+
+    @Test
+    void pathRunsFromTopLeftToBottomRight() {
+        for (int k = 0; k < 100; k++) {
+            String a = randomWord();
+            String b = randomWord();
+            for (EditDistance algorithm : List.of(levenshtein, damerau)) {
+                DistanceMatrix matrix = algorithm.computeMatrix(a, b);
+                assertTrue(matrix.isOnPath(0, 0), a + " / " + b);
+                assertTrue(matrix.isOnPath(a.length(), b.length()), a + " / " + b);
+                int cells = 0;
+                for (int i = 0; i <= a.length(); i++) {
+                    for (int j = 0; j <= b.length(); j++) {
+                        if (matrix.isOnPath(i, j)) {
+                            cells++;
+                        }
+                    }
+                }
+                // each move goes one step right/down (or two on a swap), so the path is neither too short nor too long
+                assertTrue(cells >= Math.max(a.length(), b.length()) / 2 + 1, a + " / " + b);
+                assertTrue(cells <= a.length() + b.length() + 1, a + " / " + b);
+            }
+        }
+    }
+
+    @Test
+    void pathEndsAtTheAnswerCellAndSkipsOffPathCorners() {
+        DistanceMatrix matrix = levenshtein.computeMatrix("kitten", "sitting");
+        assertTrue(matrix.isOnPath(6, 7));
+        assertFalse(matrix.isOnPath(0, 7), "top-right corner is not on the path");
+    }
+
+    @Test
+    void swapKeepsThePathConnected() {
+        DistanceMatrix matrix = damerau.computeMatrix("teh", "the");
+        assertTrue(matrix.isOnPath(1, 1));
+        assertTrue(matrix.isOnPath(2, 2), "the cell jumped over by the swap is marked too");
+        assertTrue(matrix.isOnPath(3, 3));
     }
 
     @Test

@@ -2,23 +2,17 @@ package com.spellwise.ui;
 
 import com.spellwise.dictionary.DictionaryLoadException;
 import com.spellwise.dictionary.WordDictionary;
-import com.spellwise.distance.DamerauLevenshteinDistance;
 import com.spellwise.distance.EditDistance;
-import com.spellwise.distance.LevenshteinDistance;
 import com.spellwise.engine.SpellChecker;
 import java.awt.BorderLayout;
-import java.awt.Component;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.Color;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
-import javax.swing.DefaultListCellRenderer;
-import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
@@ -27,14 +21,15 @@ import javax.swing.SwingWorker;
 
 /**
  * The application window: a dark header with the algorithm dropdown, a tab area in the
- * middle and a status bar at the bottom. It loads the dictionary in the background.
+ * middle (Spell Check and DP Table) and a status bar at the bottom. It loads the
+ * dictionary in the background.
  */
 public final class MainFrame extends JFrame {
 
     private final StatusBar statusBar = new StatusBar();
     private final SpellCheckPanel spellCheckPanel = new SpellCheckPanel();
-    private final JComboBox<EditDistance> algorithmBox = new JComboBox<>(
-            new EditDistance[] {new LevenshteinDistance(), new DamerauLevenshteinDistance()});
+    private final DPTablePanel dpTablePanel = new DPTablePanel();
+    private final AlgorithmBox algorithmBox = new AlgorithmBox();
     private SpellChecker checker;
 
     /** Opens the window on the Swing thread. */
@@ -51,31 +46,23 @@ public final class MainFrame extends JFrame {
         setSize(1200, 750);
         setMinimumSize(new Dimension(900, 560));
         setLocationRelativeTo(null);
-
-        algorithmBox.setRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                          boolean isSelected, boolean cellHasFocus) {
-                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                if (value instanceof EditDistance) {
-                    setText(((EditDistance) value).name());
-                }
-                return this;
-            }
-        });
-        algorithmBox.setSelectedIndex(1); // Damerau-Levenshtein, the SpellChecker default
         algorithmBox.setEnabled(false); // until the dictionary is loaded
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(tabs.getFont().deriveFont(Font.BOLD, 14f));
         tabs.addTab("Spell Check", spellCheckPanel);
+        tabs.addTab("DP Table", dpTablePanel);
 
         add(buildHeader(), BorderLayout.NORTH);
         add(tabs, BorderLayout.CENTER);
         add(statusBar, BorderLayout.SOUTH);
 
-        statusBar.setAlgorithm(selectedAlgorithm().name());
+        statusBar.setAlgorithm(algorithmBox.selected().name());
         spellCheckPanel.setBusyListener(this::onCheckBusy);
+        spellCheckPanel.setShowDpTableListener((misspelled, correct) -> {
+            dpTablePanel.show(misspelled, correct, algorithmBox.selected());
+            tabs.setSelectedComponent(dpTablePanel);
+        });
         algorithmBox.addActionListener(e -> onAlgorithmChosen());
         loadDictionary();
     }
@@ -109,10 +96,6 @@ public final class MainFrame extends JFrame {
         return header;
     }
 
-    private EditDistance selectedAlgorithm() {
-        return (EditDistance) algorithmBox.getSelectedItem();
-    }
-
     // ---------- dictionary loading ----------
 
     /** Reads the word list on a background thread so the window stays responsive. */
@@ -138,7 +121,7 @@ public final class MainFrame extends JFrame {
     }
 
     private void dictionaryLoaded(WordDictionary dictionary) {
-        checker = new SpellChecker(dictionary, selectedAlgorithm());
+        checker = new SpellChecker(dictionary, algorithmBox.selected());
         statusBar.setBusy(false, "Ready");
         statusBar.setWordCount(dictionary.size());
         algorithmBox.setEnabled(true);
@@ -162,7 +145,7 @@ public final class MainFrame extends JFrame {
         if (checker == null) {
             return;
         }
-        EditDistance chosen = selectedAlgorithm();
+        EditDistance chosen = algorithmBox.selected();
         checker.setAlgorithm(chosen);
         statusBar.setAlgorithm(chosen.name());
         spellCheckPanel.runCheck();

@@ -13,6 +13,8 @@ import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.Collections;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.DefaultListModel;
@@ -29,9 +31,6 @@ import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.text.BadLocationException;
-import javax.swing.text.DefaultHighlighter;
-import javax.swing.text.Highlighter;
 
 /**
  * The "Spell Check" tab. Left: the text and its buttons. Right: the list of misspellings
@@ -47,15 +46,12 @@ final class SpellCheckPanel extends JPanel {
     private static final String HINT_REPLACE = "Double-click a suggestion to replace the word.";
     private static final String HINT_NONE = "No suggestions found for this word.";
 
-    private static final Highlighter.HighlightPainter MISSPELLED_PAINTER =
-            new DefaultHighlighter.DefaultHighlightPainter(Theme.MISSPELLED_BACKGROUND);
-    private static final Highlighter.HighlightPainter SELECTED_PAINTER =
-            new DefaultHighlighter.DefaultHighlightPainter(Theme.SELECTED_WORD_BACKGROUND);
-
     private final JTextArea textArea = new JTextArea(SAMPLE_TEXT, 10, 40);
+    private final MisspellingHighlighter highlighter = new MisspellingHighlighter(textArea);
     private final JButton checkButton = Theme.primaryButton("Check");
     private final JButton clearButton = new JButton("Clear");
     private final JButton sampleButton = new JButton("Load sample");
+    private final JButton showTableButton = new JButton("Show DP table");
     private final DefaultListModel<Misspelling> misspellingModel = new DefaultListModel<>();
     private final JList<Misspelling> misspellingList = new JList<>(misspellingModel);
     private final DefaultListModel<Suggestion> suggestionModel = new DefaultListModel<>();
@@ -66,6 +62,7 @@ final class SpellCheckPanel extends JPanel {
     private SpellChecker checker;
     private boolean busy;
     private Consumer<Boolean> busyListener = isBusy -> { };
+    private BiConsumer<String, String> dpTableListener = (misspelled, correct) -> { };
 
     SpellCheckPanel() {
         super(new BorderLayout(0, 8));
@@ -87,6 +84,11 @@ final class SpellCheckPanel extends JPanel {
     /** The main window uses this to disable the algorithm dropdown while a check is running. */
     void setBusyListener(Consumer<Boolean> listener) {
         this.busyListener = listener;
+    }
+
+    /** The main window uses this to open the DP Table tab; it receives the misspelled word and the correction. */
+    void setShowDpTableListener(BiConsumer<String, String> listener) {
+        this.dpTableListener = listener;
     }
 
     /** Called once the dictionary is loaded: from now on checking is possible, so check the sample right away. */
@@ -121,11 +123,14 @@ final class SpellCheckPanel extends JPanel {
         checkButton.setToolTipText("Find misspelled words in the text");
         clearButton.setToolTipText("Remove all text");
         sampleButton.setToolTipText("Put the sample text with a few mistakes back");
+        showTableButton.setToolTipText("Select a misspelling first, then see how its edit distance is calculated");
+        showTableButton.setEnabled(false);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         buttons.add(checkButton);
         buttons.add(clearButton);
         buttons.add(sampleButton);
+        buttons.add(showTableButton);
 
         JPanel side = new JPanel(new BorderLayout(0, 8));
         side.setBorder(Theme.section("Your text"));
@@ -172,6 +177,7 @@ final class SpellCheckPanel extends JPanel {
             textArea.setText(SAMPLE_TEXT);
             runCheck();
         });
+        showTableButton.addActionListener(e -> showDpTable());
 
         textArea.getDocument().addDocumentListener(new DocumentListener() {
             @Override
@@ -229,6 +235,7 @@ final class SpellCheckPanel extends JPanel {
 
     private void showSelectedMisspelling() {
         suggestionModel.clear();
+        showTableButton.setEnabled(false);
         Misspelling misspelling = misspellingList.getSelectedValue();
         paintHighlights(misspellingList.getSelectedIndex());
         if (misspelling == null) {
@@ -248,6 +255,7 @@ final class SpellCheckPanel extends JPanel {
         } else {
             hintLabel.setText(HINT_REPLACE);
             suggestionList.setSelectedIndex(0);
+            showTableButton.setEnabled(true);
         }
     }
 
@@ -264,6 +272,15 @@ final class SpellCheckPanel extends JPanel {
         Token token = misspelling.getToken();
         textArea.replaceRange(suggestion.getWord(), token.getStart(), token.getEnd());
         runCheck();
+    }
+
+    /** Opens the DP Table tab for the selected misspelling and the selected suggestion (the top one unless you picked another). */
+    private void showDpTable() {
+        Misspelling misspelling = misspellingList.getSelectedValue();
+        Suggestion suggestion = suggestionList.getSelectedValue();
+        if (misspelling != null && suggestion != null) {
+            dpTableListener.accept(misspelling.getToken().getWord(), suggestion.getWord());
+        }
     }
 
     private boolean isOverItem(MouseEvent e) {
@@ -296,28 +313,15 @@ final class SpellCheckPanel extends JPanel {
     }
 
     private void clearResults() {
-        textArea.getHighlighter().removeAllHighlights();
+        highlighter.clear();
         misspellingModel.clear();
         suggestionModel.clear();
         hintLabel.setText(HINT_PICK);
     }
 
-    /**
-     * Redraws every highlight: red for each misspelling, blue for the selected one (-1 = none).
-     * Redrawing all of them is simplest, because the highlighter paints overlapping ones in a fixed order.
-     */
+    /** Red box for every misspelling, blue for the selected one (-1 = none). */
     private void paintHighlights(int selectedIndex) {
-        Highlighter highlighter = textArea.getHighlighter();
-        highlighter.removeAllHighlights();
-        for (int i = 0; i < misspellingModel.size(); i++) {
-            Token token = misspellingModel.get(i).getToken();
-            try {
-                highlighter.addHighlight(token.getStart(), token.getEnd(),
-                        i == selectedIndex ? SELECTED_PAINTER : MISSPELLED_PAINTER);
-            } catch (BadLocationException e) {
-                throw new IllegalStateException("Token is outside the text: " + token, e);
-            }
-        }
+        highlighter.paint(Collections.list(misspellingModel.elements()), selectedIndex);
     }
 
     private void setBusy(boolean isBusy) {

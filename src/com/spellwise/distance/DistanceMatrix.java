@@ -14,6 +14,7 @@ public class DistanceMatrix {
     private final String target;
     private final int[][] table;
     private final boolean transposition;
+    private final boolean[][] onPath;
     private final List<String> steps;
 
     /**
@@ -25,6 +26,7 @@ public class DistanceMatrix {
         this.target = target;
         this.table = table;
         this.transposition = transposition;
+        this.onPath = new boolean[source.length() + 1][target.length() + 1];
         this.steps = Collections.unmodifiableList(backtrack());
     }
 
@@ -52,14 +54,25 @@ public class DistanceMatrix {
     }
 
     /**
+     * True if the backtracking passed through cell (i, j), i.e. the cell is on the optimal path
+     * from (0,0) to the bottom-right cell. A swap spans two cells diagonally; the cell in
+     * between is marked too, so the path stays in one piece.
+     */
+    public boolean isOnPath(int i, int j) {
+        return onPath[i][j];
+    }
+
+    /**
      * Walk from the bottom-right cell back to (0,0). At each cell we pick a move whose
      * previous cell explains the current value, then reverse the list at the end.
+     * Every cell we stand on is remembered in onPath.
      */
     private List<String> backtrack() {
         List<String> result = new ArrayList<>();
         int i = source.length();
         int j = target.length();
         while (i > 0 || j > 0) {
+            onPath[i][j] = true;
             int here = table[i][j];
             if (i > 0 && j > 0 && source.charAt(i - 1) == target.charAt(j - 1)
                     && here == table[i - 1][j - 1]) {
@@ -71,6 +84,7 @@ public class DistanceMatrix {
                     && source.charAt(i - 2) == target.charAt(j - 1)
                     && here == table[i - 2][j - 2] + 1) {
                 result.add("Swap '" + source.substring(i - 2, i) + "' to '" + target.substring(j - 2, j) + "'");
+                onPath[i - 1][j - 1] = true; // the diagonal cell we jump over, so the path stays connected
                 i -= 2;
                 j -= 2;
             } else if (i > 0 && j > 0 && here == table[i - 1][j - 1] + 1) {
@@ -85,6 +99,7 @@ public class DistanceMatrix {
                 j--;
             }
         }
+        onPath[0][0] = true; // the walk always ends in the top-left cell
         Collections.reverse(result);
         return result;
     }
