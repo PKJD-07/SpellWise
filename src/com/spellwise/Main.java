@@ -5,6 +5,8 @@ import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.engine.Misspelling;
 import com.spellwise.engine.SpellChecker;
 import com.spellwise.engine.Suggestion;
+import com.spellwise.ui.MainFrame;
+import java.awt.GraphicsEnvironment;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -13,8 +15,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Program entry point. With --cli it runs a console spell checker; without it, it only
- * prints a start-up message (the Swing window comes later).
+ * Program entry point. With --cli it runs a console spell checker; without it, it opens
+ * the Swing window.
  */
 public class Main {
 
@@ -23,6 +25,11 @@ public class Main {
             runConsole();
         } else {
             System.out.println("SpellWise starting");
+            if (GraphicsEnvironment.isHeadless()) {
+                System.out.println("No display found. Use --cli for the console version.");
+                return;
+            }
+            MainFrame.open();
         }
     }
 
