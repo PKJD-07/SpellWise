@@ -11,5 +11,10 @@ if ! ls lib/junit-platform-console-standalone*.jar >/dev/null 2>&1; then
     echo "Missing JUnit jar: put junit-platform-console-standalone-1.x.jar in lib/"
     exit 1
 fi
-javac --release 11 -encoding UTF-8 -cp "bin:lib/*" -d bin @bin/tests.txt
-java -cp "bin:lib/*" org.junit.platform.console.ConsoleLauncher --scan-class-path bin
+# Java on Windows (Git Bash) expects ';' between classpath entries, Linux/macOS expect ':'
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) SEP=";" ;;
+    *) SEP=":" ;;
+esac
+javac --release 11 -encoding UTF-8 -cp "bin${SEP}lib/*" -d bin @bin/tests.txt
+java -cp "bin${SEP}lib/*" org.junit.platform.console.ConsoleLauncher --scan-class-path bin
