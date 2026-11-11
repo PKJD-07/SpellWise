@@ -1,0 +1,7 @@
+# SpellWise team members, shown in the About window.
+# One name per line (you can add a role, e.g. "Asha - dictionary and engine").
+# Blank lines and lines starting with # are ignored. Replace the placeholders below.
+Team Member 1
+Team Member 2
+Team Member 3
+Team Member 4
