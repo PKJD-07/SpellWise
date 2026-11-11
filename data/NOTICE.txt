@@ -1,0 +1,19 @@
+Third-party data used by SpellWise
+==================================
+
+data/en_words.txt
+  A filtered copy of the English word-frequency dictionary shipped with the
+  "pyspellchecker" Python package, version 0.9.1
+  (https://github.com/barrust/pyspellchecker), Copyright (c) 2018-2021 Tyler Barrus,
+  released under the MIT License (see data/LICENSE-pyspellchecker.txt).
+  The upstream frequencies were computed from the OpenSubtitles 2018 corpus
+  (http://opus.nlpl.eu/OpenSubtitles2018.php).
+
+  Changes made for SpellWise:
+    - kept only lowercase alphabetic words, plus contractions such as "don't";
+    - removed possessive forms ("john's"), which the engine handles by rule;
+    - removed single letters other than "a" and "i";
+    - converted from JSON to a plain "word frequency" text file sorted by frequency.
+
+data/common_misspellings.txt and data/sample_text.txt
+  Written by the SpellWise team for this project.

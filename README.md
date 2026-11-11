@@ -28,3 +28,7 @@ Linux/macOS (run `chmod +x *.sh` once):
 Compiled classes go to `bin/`.
 
 The JUnit jar is already in `lib/`, so no download is needed.
+
+## Data credits
+
+The word list in `data/` comes from pyspellchecker; see `data/NOTICE.txt` for credits and license details.
