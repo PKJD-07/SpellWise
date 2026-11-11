@@ -4,7 +4,7 @@ Intelligent spelling correction engine in Java using edit-distance dynamic progr
 
 ## Team
 
-- TODO: member names and roles
+Team members are listed in `data/team.txt` (one name per line) and shown in the app's About window.
 
 ## Requirements
 

@@ -1,6 +1,7 @@
 package com.spellwise.ui;
 
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.Font;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -26,6 +27,7 @@ final class Theme {
     static final Color MUTED_TEXT = new Color(0x6B7280);
 
     static final int PADDING = 12;
+    static final int BUTTON_HEIGHT = 34;
     static final Font TEXT_FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 15);
 
     private Theme() {
@@ -35,6 +37,8 @@ final class Theme {
     static void install() {
         UIManager.put("nimbusSelectionBackground", ACCENT);
         UIManager.put("nimbusFocus", ACCENT);
+        UIManager.put("nimbusOrange", ACCENT); // Nimbus draws progress bars in this colour; keep it to one accent
+        UIManager.put("defaultFont", new Font(Font.SANS_SERIF, Font.PLAIN, 14)); // one font size for all labels and buttons
         try {
             for (UIManager.LookAndFeelInfo info : UIManager.getInstalledLookAndFeels()) {
                 if ("Nimbus".equals(info.getName())) {
@@ -56,6 +60,17 @@ final class Theme {
         return BorderFactory.createCompoundBorder(
                 BorderFactory.createTitledBorder(BorderFactory.createLineBorder(LINE), title),
                 padding(8));
+    }
+
+    /** Gives all the buttons one size (the widest width, a fixed height), so a row of buttons looks tidy. */
+    static void matchSizes(JButton... buttons) {
+        int width = 0;
+        for (JButton button : buttons) {
+            width = Math.max(width, button.getPreferredSize().width);
+        }
+        for (JButton button : buttons) {
+            button.setPreferredSize(new Dimension(width, BUTTON_HEIGHT));
+        }
     }
 
     /** The main action button: accent background, white bold text. */

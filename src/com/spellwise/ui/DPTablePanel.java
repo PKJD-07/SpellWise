@@ -26,7 +26,8 @@ import javax.swing.table.DefaultTableCellRenderer;
 /**
  * The "DP Table" tab: type two words, pick an algorithm and see the whole edit-distance
  * table, the path that backtracking takes through it, and the resulting edit steps.
- * The table is tiny (at most 30 x 30), so it is computed right on the Swing thread.
+ * Each word is limited to 30 letters, so the table is tiny (at most 31 x 31) and is computed
+ * right on the Swing thread without any delay.
  */
 final class DPTablePanel extends JPanel {
 
@@ -35,8 +36,8 @@ final class DPTablePanel extends JPanel {
     private static final int CELL_HEIGHT = 30;
     private static final Font BIG_FONT = Theme.TEXT_FONT.deriveFont(Font.BOLD, 16f);
 
-    private final JTextField misspelledField = new JTextField("recieve", 14);
-    private final JTextField correctField = new JTextField("receive", 14);
+    private final JTextField misspelledField = new JTextField("recieve", 16);
+    private final JTextField correctField = new JTextField("receive", 16);
     private final AlgorithmBox algorithmBox = new AlgorithmBox();
     private final JButton computeButton = Theme.primaryButton("Compute");
     private final JLabel messageLabel = new JLabel(" ");
@@ -63,6 +64,11 @@ final class DPTablePanel extends JPanel {
         misspelledField.addActionListener(e -> compute()); // Enter key
         correctField.addActionListener(e -> compute());
         algorithmBox.addActionListener(e -> compute());
+        for (JTextField field : List.of(misspelledField, correctField)) {
+            field.getDocument().addDocumentListener(new DocumentChangeListener(() -> messageLabel.setText(" ")));
+            LengthLimitFilter.install(field, MAX_LENGTH,
+                    () -> messageLabel.setText("Words are limited to " + MAX_LENGTH + " letters."));
+        }
         compute();
     }
 
@@ -167,11 +173,6 @@ final class DPTablePanel extends JPanel {
     private void compute() {
         String misspelled = misspelledField.getText().trim();
         String correct = correctField.getText().trim();
-        if (misspelled.length() > MAX_LENGTH || correct.length() > MAX_LENGTH) {
-            messageLabel.setText("Please use at most " + MAX_LENGTH + " letters per word.");
-            return;
-        }
-        messageLabel.setText(" ");
         showMatrix(algorithmBox.selected().computeMatrix(misspelled, correct));
     }
 

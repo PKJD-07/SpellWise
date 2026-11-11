@@ -38,10 +38,6 @@ public class SpellChecker {
         this.algorithm = Objects.requireNonNull(algorithm, "algorithm");
     }
 
-    public EditDistance getAlgorithm() {
-        return algorithm;
-    }
-
     /** Switches the edit-distance algorithm. Old suggestions were made with the old one, so the cache is emptied. */
     public void setAlgorithm(EditDistance algorithm) {
         this.algorithm = Objects.requireNonNull(algorithm, "algorithm");

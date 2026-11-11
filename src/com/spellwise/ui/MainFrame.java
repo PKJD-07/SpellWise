@@ -11,6 +11,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -30,14 +31,35 @@ public final class MainFrame extends JFrame {
     private final SpellCheckPanel spellCheckPanel = new SpellCheckPanel();
     private final DPTablePanel dpTablePanel = new DPTablePanel();
     private final AlgorithmBox algorithmBox = new AlgorithmBox();
+    private final JButton aboutButton = new JButton("About");
     private SpellChecker checker;
+
+    private static boolean errorDialogOpen;
 
     /** Opens the window on the Swing thread. */
     public static void open() {
+        // Safety net: an unexpected error shows a dialog instead of failing silently in the console.
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            error.printStackTrace();
+            SwingUtilities.invokeLater(() -> showUnexpectedError(error));
+        });
         SwingUtilities.invokeLater(() -> {
             Theme.install();
             new MainFrame().setVisible(true);
         });
+    }
+
+    /** One dialog at a time, so a repeating error cannot bury the screen in windows. */
+    private static void showUnexpectedError(Throwable error) {
+        if (errorDialogOpen) {
+            return;
+        }
+        errorDialogOpen = true;
+        JOptionPane.showMessageDialog(null,
+                "Something unexpected went wrong:\n" + error
+                        + "\n\nYou can keep using SpellWise; restart it if it misbehaves.",
+                "Unexpected error", JOptionPane.ERROR_MESSAGE);
+        errorDialogOpen = false;
     }
 
     private MainFrame() {
@@ -64,6 +86,7 @@ public final class MainFrame extends JFrame {
             tabs.setSelectedComponent(dpTablePanel);
         });
         algorithmBox.addActionListener(e -> onAlgorithmChosen());
+        aboutButton.addActionListener(e -> AboutDialog.open(this));
         loadDictionary();
     }
 
@@ -81,10 +104,11 @@ public final class MainFrame extends JFrame {
 
         JLabel algorithmLabel = new JLabel("Algorithm");
         algorithmLabel.setForeground(Color.WHITE);
-        JPanel algorithm = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JPanel algorithm = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
         algorithm.setOpaque(false);
         algorithm.add(algorithmLabel);
         algorithm.add(algorithmBox);
+        algorithm.add(aboutButton);
 
         JPanel header = new JPanel(new BorderLayout());
         header.setBackground(Theme.HEADER_BACKGROUND);
@@ -121,6 +145,10 @@ public final class MainFrame extends JFrame {
     }
 
     private void dictionaryLoaded(WordDictionary dictionary) {
+        if (dictionary.size() == 0) {
+            dictionaryFailed(new DictionaryLoadException("The word list has no words: " + WordDictionary.DEFAULT_FILE, 0));
+            return;
+        }
         checker = new SpellChecker(dictionary, algorithmBox.selected());
         statusBar.setBusy(false, "Ready");
         statusBar.setWordCount(dictionary.size());
@@ -131,11 +159,18 @@ public final class MainFrame extends JFrame {
     private void dictionaryFailed(Throwable cause) {
         statusBar.setBusy(false, "Dictionary not loaded");
         String detail = cause instanceof DictionaryLoadException ? cause.getMessage() : String.valueOf(cause);
-        JOptionPane.showMessageDialog(this,
+        Object[] options = {"Try again", "Exit"};
+        int choice = JOptionPane.showOptionDialog(this,
                 "SpellWise could not load its word list.\n\n" + detail
                         + "\n\nExpected file: " + WordDictionary.DEFAULT_FILE.toAbsolutePath()
-                        + "\nMake sure data/en_words.txt exists and start SpellWise from the project folder (run.bat).",
-                "Dictionary error", JOptionPane.ERROR_MESSAGE);
+                        + "\nMake sure data/en_words.txt exists and start SpellWise from the project folder (run.bat)."
+                        + "\nFix the problem, then click Try again.",
+                "Dictionary error", JOptionPane.DEFAULT_OPTION, JOptionPane.ERROR_MESSAGE, null, options, options[0]);
+        if (choice == 0) {
+            loadDictionary();
+        } else if (choice == 1) {
+            System.exit(0);
+        }
     }
 
     // ---------- reacting to the user ----------
