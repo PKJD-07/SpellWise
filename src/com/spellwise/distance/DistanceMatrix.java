@@ -104,6 +104,66 @@ public class DistanceMatrix {
         return result;
     }
 
+    /**
+     * Explains how cell D[i][j] got its value: the value of every option (delete, insert,
+     * substitute or match, and swap if this table allows it) and which gave the minimum.
+     * The first row and column are base cases and have no options.
+     */
+    public CellExplanation explainCell(int i, int j) {
+        if (i < 0 || j < 0 || i >= table.length || j >= table[0].length) {
+            throw new IllegalArgumentException("No cell (" + i + ", " + j + ")");
+        }
+        int value = table[i][j];
+        if (i == 0 && j == 0) {
+            return new CellExplanation(i, j, value, "D[0][0] = 0: nothing to turn into nothing.", new ArrayList<>());
+        }
+        if (i == 0) {
+            return new CellExplanation(i, j, value, "D[0][" + j + "] = " + j + ": insert the first " + j
+                    + " letters of the target into an empty word.", new ArrayList<>());
+        }
+        if (j == 0) {
+            return new CellExplanation(i, j, value, "D[" + i + "][0] = " + i + ": delete the first " + i
+                    + " letters of the source.", new ArrayList<>());
+        }
+
+        char s = source.charAt(i - 1);
+        char t = target.charAt(j - 1);
+        List<String> names = new ArrayList<>();
+        List<String> formulas = new ArrayList<>();
+        List<Integer> values = new ArrayList<>();
+
+        names.add("Delete '" + s + "'");
+        formulas.add("D[" + (i - 1) + "][" + j + "] + 1");
+        values.add(table[i - 1][j] + 1);
+
+        names.add("Insert '" + t + "'");
+        formulas.add("D[" + i + "][" + (j - 1) + "] + 1");
+        values.add(table[i][j - 1] + 1);
+
+        int cost = s == t ? 0 : 1;
+        names.add(cost == 0 ? "Match '" + s + "'" : "Substitute '" + s + "' with '" + t + "'");
+        formulas.add("D[" + (i - 1) + "][" + (j - 1) + "] + " + cost);
+        values.add(table[i - 1][j - 1] + cost);
+
+        if (transposition && i > 1 && j > 1
+                && source.charAt(i - 1) == target.charAt(j - 2)
+                && source.charAt(i - 2) == target.charAt(j - 1)) {
+            names.add("Swap '" + source.substring(i - 2, i) + "' to '" + target.substring(j - 2, j) + "'");
+            formulas.add("D[" + (i - 2) + "][" + (j - 2) + "] + 1");
+            values.add(table[i - 2][j - 2] + 1);
+        }
+
+        int smallest = Collections.min(values);
+        List<CellExplanation.Option> options = new ArrayList<>();
+        for (int k = 0; k < names.size(); k++) {
+            options.add(new CellExplanation.Option(names.get(k), formulas.get(k), values.get(k),
+                    values.get(k) == smallest));
+        }
+        String headline = "D[" + i + "][" + j + "]: turning \"" + source.substring(0, i) + "\" into \""
+                + target.substring(0, j) + "\"";
+        return new CellExplanation(i, j, value, headline, options);
+    }
+
     /** The table as text: target letters across the top, source letters down the side. */
     public String toTable() {
         int width = 1;
