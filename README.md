@@ -139,11 +139,7 @@ SpellWise/
 
 ## Screenshots
 
-Add the pictures to `docs/screenshots/` with these names:
-
-![Spell Check tab](docs/screenshots/spellcheck.png)
-
-![DP Table tab](docs/screenshots/dptable.png)
+Screenshots go in `docs/screenshots/`. Add `spellcheck.png` (Spell Check tab) and `dptable.png` (DP Table tab), then link them here.
 
 ## Team
 

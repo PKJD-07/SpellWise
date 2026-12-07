@@ -1,7 +1,7 @@
 # SpellWise team members, shown in the About window.
 # One name per line (you can add a role, e.g. "Asha - dictionary and engine").
-# Blank lines and lines starting with # are ignored. Replace the placeholders below.
-Team Member 1
-Team Member 2
-Team Member 3
-Team Member 4
+# Blank lines and lines starting with # are ignored.
+Pavan Kumar J D (1DT25CD063) - Team lead, edit-distance DP and DP visualiser
+Rudra (1DT25CD083) - Trie, BK-tree and fast search
+R Tejaswini (1DT25CD078) - Dictionary, ranking and intelligent features
+Vedhashree K (1DT25CD117) - GUI editor, keyboard-aware distance and testing
