@@ -4,6 +4,7 @@ import com.spellwise.distance.DistanceMatrix;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
+import javax.swing.BorderFactory;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableCellRenderer;
 
@@ -24,11 +25,23 @@ final class DPCellRenderer extends DefaultTableCellRenderer {
     public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
                                                    boolean hasFocus, int row, int column) {
         super.getTableCellRendererComponent(table, value, false, false, row, column);
-        DistanceMatrix matrix = ((DPTableModel) table.getModel()).getMatrix();
+        DPTableModel model = (DPTableModel) table.getModel();
+        DistanceMatrix matrix = model.getMatrix();
         boolean isAnswer = row == matrix.getSource().length() && column == matrix.getTarget().length();
-        setBackground(matrix.isOnPath(row, column) ? Theme.PATH_BACKGROUND : Color.WHITE);
-        setForeground(isAnswer ? Theme.ACCENT : Color.BLACK);
+        // blue = being filled now, orange = what it reads from, yellow path only when the table is complete
+        if (model.isCurrent(row, column)) {
+            setBackground(Theme.CURRENT_CELL_BACKGROUND);
+        } else if (model.isReadFrom(row, column)) {
+            setBackground(Theme.READ_CELL_BACKGROUND);
+        } else if (model.isComplete() && matrix.isOnPath(row, column)) {
+            setBackground(Theme.PATH_BACKGROUND);
+        } else {
+            setBackground(Color.WHITE);
+        }
+        setForeground(isAnswer && model.isFilled(row, column) ? Theme.ACCENT : Color.BLACK);
         setFont(isAnswer ? BOLD : NORMAL);
+        // the cell the user clicked (to see its explanation) gets a blue outline
+        setBorder(model.isSelected(row, column) ? BorderFactory.createLineBorder(Theme.ACCENT, 2) : null);
         return this;
     }
 }
