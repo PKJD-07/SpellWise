@@ -4,17 +4,15 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Member 2: Data Structures
- * Owns package: com.spellwise.index
+ * A node in a Burkhard-Keller metric tree holding one dictionary word and child edges
+ * keyed by exact integer edit distance from this word.
  */
-public class BKTreeNode {
-    public final String word;
-    public int frequency;
-    public final Map<Integer, BKTreeNode> children;
+final class BKTreeNode {
 
-    public BKTreeNode(String word, int frequency) {
+    final String word;
+    final Map<Integer, BKTreeNode> children = new HashMap<>();
+
+    BKTreeNode(String word) {
         this.word = word;
-        this.frequency = frequency;
-        this.children = new HashMap<>();
     }
 }

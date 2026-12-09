@@ -3,6 +3,9 @@ package com.spellwise.engine;
 import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.distance.DamerauLevenshteinDistance;
 import com.spellwise.distance.EditDistance;
+import com.spellwise.index.Candidate;
+import com.spellwise.index.CandidateSearcher;
+import com.spellwise.index.TrieSearcher;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -13,11 +16,11 @@ import java.util.Objects;
 
 /**
  * The one entry point to spell checking (Facade pattern): it hides the dictionary,
- * the tokenizer and the edit-distance algorithm behind isCorrect(), suggest() and check().
+ * the tokenizer, the edit-distance algorithm and the CandidateSearcher behind
+ * isCorrect(), suggest() and check(). Uses TrieSearcher by default.
  */
 public class SpellChecker {
 
-    private static final int MAX_LENGTH_GAP = 2;
     private static final int MAX_DISTANCE = 2;
     private static final int MAX_SUGGESTIONS = 5;
     private static final double DISTANCE_PENALTY = 3.0;
@@ -25,22 +28,45 @@ public class SpellChecker {
 
     private final WordDictionary dictionary;
     private final Tokenizer tokenizer = new Tokenizer();
-    /** lowercase word -> its suggestions (lowercase); cleared when the algorithm changes */
+    /** lowercase word -> its suggestions (lowercase); cleared when the algorithm or searcher changes */
     private final Map<String, List<Suggestion>> cache = new HashMap<>();
     private EditDistance algorithm;
+    private CandidateSearcher searcher;
 
     public SpellChecker(WordDictionary dictionary) {
         this(dictionary, new DamerauLevenshteinDistance());
     }
 
     public SpellChecker(WordDictionary dictionary, EditDistance algorithm) {
+        this(dictionary, algorithm, new TrieSearcher(dictionary, algorithm));
+    }
+
+    public SpellChecker(WordDictionary dictionary, EditDistance algorithm, CandidateSearcher searcher) {
         this.dictionary = Objects.requireNonNull(dictionary, "dictionary");
         this.algorithm = Objects.requireNonNull(algorithm, "algorithm");
+        this.searcher = Objects.requireNonNull(searcher, "searcher");
+        this.searcher.setAlgorithm(this.algorithm);
+    }
+
+    public WordDictionary getDictionary() {
+        return dictionary;
+    }
+
+    public CandidateSearcher getSearcher() {
+        return searcher;
+    }
+
+    /** Switches the candidate searcher (e.g. Trie vs Brute force) and clears cached suggestions. */
+    public void setSearcher(CandidateSearcher searcher) {
+        this.searcher = Objects.requireNonNull(searcher, "searcher");
+        this.searcher.setAlgorithm(this.algorithm);
+        cache.clear();
     }
 
     /** Switches the edit-distance algorithm. Old suggestions were made with the old one, so the cache is emptied. */
     public void setAlgorithm(EditDistance algorithm) {
         this.algorithm = Objects.requireNonNull(algorithm, "algorithm");
+        this.searcher.setAlgorithm(this.algorithm);
         cache.clear();
     }
 
@@ -64,9 +90,8 @@ public class SpellChecker {
     }
 
     /**
-     * The best corrections for a word: dictionary words of similar length that are at most
-     * 2 edits away, ranked by score = -3 * distance + 5 * log(frequency + 1) / log(maxFrequency + 1).
-     * So a closer word wins, and between equally close words the more common one wins.
+     * The best corrections for a word: dictionary words that are at most 2 edits away,
+     * ranked by score = -3 * distance + 5 * log(frequency + 1) / log(maxFrequency + 1).
      */
     public List<Suggestion> suggest(String word) {
         String straight = straightenApostrophes(word);
@@ -92,22 +117,16 @@ public class SpellChecker {
         return result;
     }
 
-    /** The slow part: compare the (lowercase) word with every dictionary word of a similar length. */
+    /** Delegates candidate lookup to the configured CandidateSearcher, then ranks matches. */
     private List<Suggestion> findSuggestions(String lower) {
+        List<Candidate> candidates = searcher.search(lower, MAX_DISTANCE);
         double logMax = Math.log(dictionary.maxFrequency() + 1.0);
-        List<Suggestion> found = new ArrayList<>();
-        for (String candidate : dictionary.allWords()) {
-            if (Math.abs(candidate.length() - lower.length()) > MAX_LENGTH_GAP) {
-                continue; // too different in length to be within 2 edits
-            }
-            int distance = algorithm.distance(lower, candidate);
-            if (distance > MAX_DISTANCE) {
-                continue;
-            }
-            long frequency = dictionary.frequency(candidate);
+        List<Suggestion> found = new ArrayList<>(candidates.size());
+        for (Candidate candidate : candidates) {
+            long frequency = dictionary.frequency(candidate.getWord());
             double popularity = logMax == 0 ? 0 : Math.log(frequency + 1.0) / logMax;
-            double score = -DISTANCE_PENALTY * distance + FREQUENCY_WEIGHT * popularity;
-            found.add(new Suggestion(candidate, distance, frequency, score));
+            double score = -DISTANCE_PENALTY * candidate.getDistance() + FREQUENCY_WEIGHT * popularity;
+            found.add(new Suggestion(candidate.getWord(), candidate.getDistance(), frequency, score));
         }
         Collections.sort(found);
         int count = Math.min(MAX_SUGGESTIONS, found.size());
@@ -139,6 +158,6 @@ public class SpellChecker {
     }
 
     private static String straightenApostrophes(String word) {
-        return word.replace('’', '\'');
+        return word.replace('\u2019', '\'');
     }
 }
