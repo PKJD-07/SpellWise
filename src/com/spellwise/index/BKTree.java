@@ -1,97 +1,76 @@
 package com.spellwise.index;
 
-import java.util.*;
+import com.spellwise.distance.EditDistance;
+import com.spellwise.distance.LevenshteinDistance;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Queue;
 
 /**
- * Member 2: Data Structures (Stretch Goal)
- * Owns package: com.spellwise.index
- *
- * BK-Tree (Burkhard-Keller Tree)
- * Exploits the Triangle Inequality of edit distance:
- * |d(query, node) - edgeDistance| <= maxDistance
- * Any child branch whose edge distance lies outside [d - k, d + k] is pruned!
+ * Burkhard-Keller metric tree that organizes words by discrete edit distances
+ * and uses the triangle inequality to prune branches outside [d - k, d + k].
  */
 public class BKTree {
 
-    @FunctionalInterface
-    public interface DistanceMetric {
-        int compute(String a, String b);
-    }
-
-    /**
-     * Built-in Levenshtein metric so Member 2 compiles independently without waiting for Member 1.
-     */
-    public static final DistanceMetric DEFAULT_METRIC = (s1, s2) -> {
-        if (s1 == null || s2 == null) return -1;
-        int m = s1.length();
-        int n = s2.length();
-        int[] dp = new int[n + 1];
-        for (int j = 0; j <= n; j++) dp[j] = j;
-        for (int i = 1; i <= m; i++) {
-            int[] next = new int[n + 1];
-            next[0] = i;
-            char c1 = s1.charAt(i - 1);
-            for (int j = 1; j <= n; j++) {
-                int cost = (c1 == s2.charAt(j - 1)) ? 0 : 1;
-                next[j] = Math.min(next[j - 1] + 1, Math.min(dp[j] + 1, dp[j - 1] + cost));
-            }
-            dp = next;
-        }
-        return dp[n];
-    };
-
     private BKTreeNode root;
     private int size;
-    private final DistanceMetric distanceMetric;
+    private final EditDistance distanceMetric;
 
     public BKTree() {
-        this(DEFAULT_METRIC);
+        this(new LevenshteinDistance());
     }
 
-    public BKTree(DistanceMetric distanceMetric) {
-        this.root = null;
-        this.size = 0;
-        this.distanceMetric = distanceMetric != null ? distanceMetric : DEFAULT_METRIC;
+    public BKTree(EditDistance distanceMetric) {
+        this.distanceMetric = Objects.requireNonNull(distanceMetric, "distanceMetric");
     }
 
-    public void insert(String word, int frequency) {
-        if (word == null || word.isEmpty()) return;
-        String clean = word.trim().toLowerCase();
-
+    /** Inserts a dictionary word (lowercased) into the metric tree. */
+    public void insert(String word) {
+        if (word == null || word.isEmpty()) {
+            return;
+        }
+        String clean = word.trim().toLowerCase(Locale.ROOT);
+        if (clean.isEmpty()) {
+            return;
+        }
         if (root == null) {
-            root = new BKTreeNode(clean, frequency);
+            root = new BKTreeNode(clean);
             size++;
             return;
         }
-
         BKTreeNode current = root;
         while (true) {
-            int d = distanceMetric.compute(clean, current.word);
+            int d = distanceMetric.distance(clean, current.word);
             if (d == 0) {
-                current.frequency = Math.max(current.frequency, frequency);
-                return; // already present
+                return; // already stored
             }
-
-            if (current.children.containsKey(d)) {
-                current = current.children.get(d);
-            } else {
-                current.children.put(d, new BKTreeNode(clean, frequency));
+            BKTreeNode child = current.children.get(d);
+            if (child == null) {
+                current.children.put(d, new BKTreeNode(clean));
                 size++;
                 return;
             }
+            current = child;
         }
     }
 
+    /** Finds all words within maxDistance while pruning edges outside [d - k, d + k]. */
     public SearchResult search(String target, int maxDistance) {
         long startNano = System.nanoTime();
-        String cleanTarget = target.trim().toLowerCase();
-        List<Suggestion> matches = new ArrayList<>();
+        String cleanTarget = target == null ? "" : target.trim().toLowerCase(Locale.ROOT);
+        if (root == null || maxDistance < 0) {
+            return new SearchResult(cleanTarget, maxDistance, Collections.emptyList(), 0, 0, 0L, 0.0);
+        }
+
+        List<Candidate> matches = new ArrayList<>();
         int nodesVisited = 0;
         int branchesPruned = 0;
-
-        if (root == null) {
-            return new SearchResult(cleanTarget, maxDistance, matches, 0, 0, 0);
-        }
+        long dpCellsFilled = 0;
 
         Queue<BKTreeNode> queue = new ArrayDeque<>();
         queue.add(root);
@@ -100,9 +79,10 @@ public class BKTree {
             BKTreeNode node = queue.poll();
             nodesVisited++;
 
-            int d = distanceMetric.compute(cleanTarget, node.word);
+            int d = distanceMetric.distance(cleanTarget, node.word);
+            dpCellsFilled += (long) cleanTarget.length() * node.word.length();
             if (d <= maxDistance) {
-                matches.add(new Suggestion(node.word, d, node.frequency));
+                matches.add(new Candidate(node.word, d));
             }
 
             int minEdge = Math.max(1, d - maxDistance);
@@ -119,35 +99,58 @@ public class BKTree {
         }
 
         long elapsedNano = System.nanoTime() - startNano;
-
         matches.sort((a, b) -> {
-            if (a.getDistance() != b.getDistance()) {
-                return Integer.compare(a.getDistance(), b.getDistance());
-            }
-            return Integer.compare(b.getFrequency(), a.getFrequency());
+            int byDist = Integer.compare(a.getDistance(), b.getDistance());
+            return byDist != 0 ? byDist : a.getWord().compareTo(b.getWord());
         });
 
-        return new SearchResult(cleanTarget, maxDistance, matches, nodesVisited, branchesPruned, elapsedNano / 1000.0);
+        return new SearchResult(
+                cleanTarget,
+                maxDistance,
+                Collections.unmodifiableList(matches),
+                nodesVisited,
+                branchesPruned,
+                dpCellsFilled,
+                elapsedNano / 1000.0);
     }
 
-    public int getSize() { return size; }
+    public int getSize() {
+        return size;
+    }
 
-    public static class SearchResult {
-        public final String target;
-        public final int maxDistance;
-        public final List<Suggestion> suggestions;
-        public final int nodesVisited;
-        public final int branchesPruned;
-        public final double elapsedMicros;
+    /** Holds metric-tree query candidates along with pruning and DP-work statistics. */
+    public static final class SearchResult {
+        private final String target;
+        private final int maxDistance;
+        private final List<Candidate> candidates;
+        private final int nodesVisited;
+        private final int branchesPruned;
+        private final long dpCellsFilled;
+        private final double elapsedMicros;
 
-        public SearchResult(String target, int maxDistance, List<Suggestion> suggestions,
-                            int nodesVisited, int branchesPruned, double elapsedMicros) {
+        public SearchResult(
+                String target,
+                int maxDistance,
+                List<Candidate> candidates,
+                int nodesVisited,
+                int branchesPruned,
+                long dpCellsFilled,
+                double elapsedMicros) {
             this.target = target;
             this.maxDistance = maxDistance;
-            this.suggestions = suggestions;
+            this.candidates = candidates;
             this.nodesVisited = nodesVisited;
             this.branchesPruned = branchesPruned;
+            this.dpCellsFilled = dpCellsFilled;
             this.elapsedMicros = elapsedMicros;
         }
+
+        public String getTarget() { return target; }
+        public int getMaxDistance() { return maxDistance; }
+        public List<Candidate> getCandidates() { return candidates; }
+        public int getNodesVisited() { return nodesVisited; }
+        public int getBranchesPruned() { return branchesPruned; }
+        public long getDpCellsFilled() { return dpCellsFilled; }
+        public double getElapsedMicros() { return elapsedMicros; }
     }
 }
