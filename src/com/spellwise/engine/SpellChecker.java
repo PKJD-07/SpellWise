@@ -79,8 +79,9 @@ public class SpellChecker {
      * for the same misspelling.
      */
     public void acceptCorrection(String misspelled, String chosen) {
-        learning.record(misspelled, chosen);
-        cache.remove(straightenApostrophes(misspelled).toLowerCase(Locale.ROOT));
+        String straight = straightenApostrophes(misspelled); // same form that suggest() looks up
+        learning.record(straight, chosen);
+        cache.remove(straight.toLowerCase(Locale.ROOT));
     }
 
     public WordDictionary getDictionary() {

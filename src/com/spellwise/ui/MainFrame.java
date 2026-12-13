@@ -14,6 +14,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.io.UncheckedIOException;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
@@ -211,8 +212,16 @@ public final class MainFrame extends JFrame {
         searchBox.addItem(trieSearcher);
         searchBox.setSelectedItem(trieSearcher); // TrieSearcher by default
 
-        checker = new SpellChecker(dictionary, selectedAlg, trieSearcher, LearningModel.load());
-        statusBar.setBusy(false, "Ready");
+        LearningModel learning;
+        String readyMessage = "Ready";
+        try {
+            learning = LearningModel.load();
+        } catch (UncheckedIOException e) {
+            learning = new LearningModel(); // start without old learning instead of staying disabled
+            readyMessage = "Ready (could not read data/learning.txt)";
+        }
+        checker = new SpellChecker(dictionary, selectedAlg, trieSearcher, learning);
+        statusBar.setBusy(false, readyMessage);
         statusBar.setWordCount(dictionary.size());
         algorithmBox.setEnabled(true);
         searchBox.setEnabled(true);

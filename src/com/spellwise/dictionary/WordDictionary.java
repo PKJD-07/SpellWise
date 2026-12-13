@@ -113,9 +113,9 @@ public class WordDictionary {
         try {
             for (String line : Files.readAllLines(userFile, StandardCharsets.UTF_8)) {
                 String word = line.trim().toLowerCase(Locale.ROOT);
-                if (isValidWord(word)) {
+                // only words that were not already in the built-in list count as user words
+                if (isValidWord(word) && frequencies.putIfAbsent(word, USER_WORD_FREQUENCY) == null) {
                     userWords.add(word);
-                    frequencies.putIfAbsent(word, USER_WORD_FREQUENCY);
                 }
             }
         } catch (IOException e) {
@@ -130,7 +130,7 @@ public class WordDictionary {
      * Throws InvalidWordException unless the word is made only of letters.
      */
     public boolean addUserWord(String word) {
-        String clean = word == null ? "" : word.trim().toLowerCase(Locale.ROOT);
+        String clean = word == null ? "" : word.trim().toLowerCase(Locale.ROOT).replace('’', '\'');
         if (!isValidWord(clean)) {
             throw new InvalidWordException("Only letters are allowed in a dictionary word: \"" + word + "\"");
         }
@@ -178,13 +178,15 @@ public class WordDictionary {
         listeners.add(Objects.requireNonNull(listener, "listener"));
     }
 
-    /** Letters only, at least one. */
+    /** Letters only, at least one; an apostrophe is allowed inside a word (o'clock) but not at its ends. */
     private static boolean isValidWord(String word) {
         if (word.isEmpty()) {
             return false;
         }
         for (int i = 0; i < word.length(); i++) {
-            if (!Character.isLetter(word.charAt(i))) {
+            char ch = word.charAt(i);
+            boolean innerApostrophe = ch == '\'' && i > 0 && i < word.length() - 1;
+            if (!Character.isLetter(ch) && !innerApostrophe) {
                 return false;
             }
         }

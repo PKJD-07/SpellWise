@@ -89,6 +89,22 @@ class UserWordsTest {
     }
 
     @Test
+    void apostropheInsideAWordIsAllowedButNotAtTheEnds() throws Exception {
+        WordDictionary dictionary = load();
+        assertTrue(dictionary.addUserWord("zorb'lax"));
+        assertThrows(InvalidWordException.class, () -> dictionary.addUserWord("'zorblax"));
+        assertThrows(InvalidWordException.class, () -> dictionary.addUserWord("zorblax'"));
+    }
+
+    @Test
+    void aBuiltInWordInTheUserFileIsNotTreatedAsAUserWord() throws Exception {
+        Files.write(folder.resolve("user_words.txt"), List.of("the"), StandardCharsets.UTF_8);
+        WordDictionary dictionary = load();
+        assertFalse(dictionary.removeUserWord("the"));
+        assertTrue(dictionary.contains("the"));
+    }
+
+    @Test
     void badLinesInTheUserFileAreIgnored() throws IOException, DictionaryLoadException {
         Files.write(folder.resolve("user_words.txt"), List.of("zorblax", "abc123", "", "quux"), StandardCharsets.UTF_8);
         WordDictionary dictionary = load();

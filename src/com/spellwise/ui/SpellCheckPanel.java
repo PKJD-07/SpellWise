@@ -199,7 +199,11 @@ final class SpellCheckPanel extends JPanel {
             return;
         }
         Token token = misspelling.getToken();
-        checker.acceptCorrection(token.getWord(), suggestion.getWord()); // the checker learns from this choice
+        try {
+            checker.acceptCorrection(token.getWord(), suggestion.getWord()); // the checker learns from this choice
+        } catch (UncheckedIOException e) {
+            statsLabel.setText("Could not save what was learned: " + e.getMessage()); // still replace the word
+        }
         textArea.replaceRange(suggestion.getWord(), token.getStart(), token.getEnd());
         runCheck();
     }
