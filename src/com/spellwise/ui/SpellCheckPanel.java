@@ -1,5 +1,6 @@
 package com.spellwise.ui;
 
+import com.spellwise.engine.AutoCorrectResult;
 import com.spellwise.engine.Misspelling;
 import com.spellwise.engine.SpellChecker;
 import com.spellwise.engine.Suggestion;
@@ -38,11 +39,13 @@ final class SpellCheckPanel extends JPanel {
     private final JButton clearButton = new JButton("Clear");
     private final JButton sampleButton = new JButton("Load sample");
     private final JButton showTableButton = new JButton("Show DP table");
+    private final JButton autoCorrectButton = new JButton("Auto-correct");
     private final ResultsPanel results = new ResultsPanel();
     private final JLabel statsLabel = new JLabel(BLANK);
 
     private SpellChecker checker;
     private CheckWorker worker; // not null while a check is running
+    private AutoCorrectWorker autoWorker; // not null while an auto-correct is running
     private Consumer<Boolean> busyListener = isBusy -> { };
     private BiConsumer<String, String> dpTableListener = (misspelled, correct) -> { };
 
@@ -82,7 +85,7 @@ final class SpellCheckPanel extends JPanel {
 
     /** Starts a check on a background thread (does nothing if one is already running). */
     void runCheck() {
-        if (checker == null || worker != null) {
+        if (checker == null || worker != null || autoWorker != null) {
             return;
         }
         String text = textArea.getText();
@@ -116,13 +119,15 @@ final class SpellCheckPanel extends JPanel {
         sampleButton.setToolTipText("Put the sample text with a few mistakes back");
         showTableButton.setToolTipText("Select a misspelling first, then see how its edit distance is calculated");
         showTableButton.setEnabled(false);
-        Theme.matchSizes(checkButton, clearButton, sampleButton, showTableButton);
+        autoCorrectButton.setToolTipText("Fix every misspelling that has one clearly best suggestion");
+        Theme.matchSizes(checkButton, clearButton, sampleButton, showTableButton, autoCorrectButton);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         buttons.add(checkButton);
         buttons.add(clearButton);
         buttons.add(sampleButton);
         buttons.add(showTableButton);
+        buttons.add(autoCorrectButton);
 
         JPanel side = new JPanel(new BorderLayout(0, 8));
         side.setBorder(Theme.section("Your text"));
@@ -150,6 +155,7 @@ final class SpellCheckPanel extends JPanel {
             runCheck();
         });
         showTableButton.addActionListener(e -> showDpTable());
+        autoCorrectButton.addActionListener(e -> runAutoCorrect());
 
         textArea.getDocument().addDocumentListener(new DocumentChangeListener(this::textChanged));
         results.onSelection(this::misspellingSelected);
@@ -186,7 +192,7 @@ final class SpellCheckPanel extends JPanel {
     private void replaceSelected() {
         Misspelling misspelling = results.getSelectedMisspelling();
         Suggestion suggestion = results.getSelectedSuggestion();
-        if (worker != null || misspelling == null || suggestion == null) {
+        if (worker != null || autoWorker != null || misspelling == null || suggestion == null) {
             return;
         }
         Token token = misspelling.getToken();
@@ -201,6 +207,73 @@ final class SpellCheckPanel extends JPanel {
         if (misspelling != null && suggestion != null) {
             dpTableListener.accept(misspelling.getToken().getWord(), suggestion.getWord());
         }
+    }
+
+    // ---------- auto-correct ----------
+
+    /** Fixes every clearly-best misspelling on a background thread (does nothing if another job is running). */
+    private void runAutoCorrect() {
+        if (checker == null || worker != null || autoWorker != null) {
+            return;
+        }
+        String text = textArea.getText();
+        if (text.isBlank()) {
+            clearResults(NOTHING_TO_CHECK);
+            return;
+        }
+        statsLabel.setText("Auto-correcting...");
+        autoWorker = new AutoCorrectWorker(checker, text,
+                result -> showAutoCorrectResult(text, result), this::showAutoCorrectFailure);
+        updateControls();
+        busyListener.accept(true);
+        autoWorker.execute();
+    }
+
+    private void showAutoCorrectResult(String originalText, AutoCorrectResult result) {
+        finishAutoCorrect();
+        if (!textArea.getText().equals(originalText)) {
+            statsLabel.setText("The text changed while auto-correcting, so nothing was applied.");
+            return;
+        }
+        if (result.getChanges().isEmpty()) {
+            statsLabel.setText("Auto-correct changed nothing.");
+        } else {
+            textArea.setText(result.getCorrectedText()); // clears the old results
+            runCheck();
+        }
+        JTextArea summary = new JTextArea(autoCorrectSummary(result), 10, 36);
+        summary.setEditable(false);
+        summary.setFont(Theme.TEXT_FONT);
+        JOptionPane.showMessageDialog(this, new JScrollPane(summary), "Auto-correct", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /** "Changed 3 words:" + one line per change, then how many words were skipped. */
+    private static String autoCorrectSummary(AutoCorrectResult result) {
+        StringBuilder text = new StringBuilder();
+        if (result.getChanges().isEmpty()) {
+            text.append("No words were changed.\n");
+        } else {
+            text.append("Changed ").append(result.getChanges().size()).append(" word(s):\n");
+            for (String change : result.getChanges()) {
+                text.append("  ").append(change).append('\n');
+            }
+        }
+        text.append('\n').append("Skipped ").append(result.getSkippedCount())
+                .append(" word(s): no suggestion, or no clearly best one.");
+        return text.toString();
+    }
+
+    private void showAutoCorrectFailure(Throwable error) {
+        finishAutoCorrect();
+        statsLabel.setText(BLANK);
+        JOptionPane.showMessageDialog(this, "Auto-correct failed:\n" + error,
+                "Auto-correct error", JOptionPane.ERROR_MESSAGE);
+    }
+
+    private void finishAutoCorrect() {
+        autoWorker = null;
+        updateControls();
+        busyListener.accept(false);
     }
 
     // ---------- showing results ----------
@@ -250,8 +323,10 @@ final class SpellCheckPanel extends JPanel {
 
     private void updateControls() {
         boolean busy = worker != null;
+        boolean autoBusy = autoWorker != null;
         checkButton.setText(busy ? "Cancel" : "Check");
-        checkButton.setEnabled(checker != null);
-        sampleButton.setEnabled(checker != null && !busy);
+        checkButton.setEnabled(checker != null && !autoBusy);
+        sampleButton.setEnabled(checker != null && !busy && !autoBusy);
+        autoCorrectButton.setEnabled(checker != null && !busy && !autoBusy);
     }
 }

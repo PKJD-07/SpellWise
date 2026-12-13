@@ -79,6 +79,45 @@ class SpellCheckerTest {
     }
 
     @Test
+    void scoreIsTheSumOfItsParts() {
+        for (Suggestion s : checker.suggest("recieve")) {
+            double sum = s.getDistancePart() + s.getFrequencyPart() + s.getSoundBonus()
+                    + s.getFirstLetterBonus() + s.getLearnedBonus();
+            assertEquals(sum, s.getScore(), 1e-9);
+            assertEquals(-3.0 * s.getDistance(), s.getDistancePart(), 1e-9);
+        }
+    }
+
+    @Test
+    void explainListsTheParts() {
+        Suggestion s = new Suggestion("receive", 1, 100, -3.0, 5.0, 0.3, 0.4, 0.0);
+        assertEquals("distance -3.0, frequency +5.0, sounds alike +0.3, same first letter +0.4", s.explain());
+    }
+
+    @Test
+    void autoCorrectFixesClearMistakes() {
+        AutoCorrectResult result = checker.autoCorrect("This is definately a seperate issue.");
+        assertEquals("This is definitely a separate issue.", result.getCorrectedText());
+        assertEquals(List.of("definately -> definitely", "seperate -> separate"), result.getChanges());
+        assertEquals(0, result.getSkippedCount());
+    }
+
+    @Test
+    void autoCorrectLeavesCorrectTextAlone() {
+        AutoCorrectResult result = checker.autoCorrect("Nothing wrong here.");
+        assertEquals("Nothing wrong here.", result.getCorrectedText());
+        assertTrue(result.getChanges().isEmpty());
+        assertEquals(0, result.getSkippedCount());
+    }
+
+    @Test
+    void autoCorrectSkipsWordsWithNoSuggestion() {
+        AutoCorrectResult result = checker.autoCorrect("Zzxqvwk is odd.");
+        assertEquals("Zzxqvwk is odd.", result.getCorrectedText());
+        assertEquals(1, result.getSkippedCount());
+    }
+
+    @Test
     void repeatedCallsGiveTheSameAnswer() {
         assertEquals(checker.suggest("seperate"), checker.suggest("seperate"));
     }

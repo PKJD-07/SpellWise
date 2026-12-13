@@ -5,6 +5,7 @@ import com.spellwise.engine.Suggestion;
 import java.awt.Component;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
+import java.util.Locale;
 import javax.swing.JList;
 
 /** Decides how one row of each list looks (text and spacing only). */
@@ -28,14 +29,18 @@ final class ListRenderers {
         }
     }
 
-    /** "received   (distance 1)": a suggestion and how many edits away it is. */
+    /**
+     * Two lines: "received   (distance 1, score 4.80)" and, in small print below it,
+     * the explanation of the score ("distance -3.0, frequency +5.0, ...").
+     */
     static final class SuggestionRenderer extends DefaultListCellRenderer {
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                                                       boolean isSelected, boolean cellHasFocus) {
             super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
             Suggestion suggestion = (Suggestion) value;
-            setText(String.format("%s   (distance %d)", suggestion.getWord(), suggestion.getDistance()));
+            setText(String.format(Locale.ROOT, "<html>%s   (distance %d, score %.2f)<br><small>%s</small></html>",
+                    suggestion.getWord(), suggestion.getDistance(), suggestion.getScore(), suggestion.explain()));
             setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
             return this;
         }

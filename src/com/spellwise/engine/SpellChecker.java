@@ -25,6 +25,11 @@ public class SpellChecker {
     private static final int MAX_SUGGESTIONS = 5;
     private static final double DISTANCE_PENALTY = 3.0;
     private static final double FREQUENCY_WEIGHT = 5.0;
+    private static final double SOUND_BONUS = 0.3;
+    private static final double FIRST_LETTER_BONUS = 0.4;
+    private static final double LEARNED_BONUS = 0.0; // nothing is learned yet
+    /** autoCorrect only changes a word if the best suggestion beats the second by this much. */
+    private static final double AUTO_CORRECT_MARGIN = 1.0;
 
     private final WordDictionary dictionary;
     private final Tokenizer tokenizer = new Tokenizer();
@@ -91,7 +96,8 @@ public class SpellChecker {
 
     /**
      * The best corrections for a word: dictionary words that are at most 2 edits away,
-     * ranked by score = -3 * distance + 5 * log(frequency + 1) / log(maxFrequency + 1).
+     * ranked by score = -3 * distance + 5 * log(frequency + 1) / log(maxFrequency + 1)
+     * + 0.3 if it sounds alike (same Soundex) + 0.4 if it starts with the same letter.
      */
     public List<Suggestion> suggest(String word) {
         String straight = straightenApostrophes(word);
@@ -117,16 +123,62 @@ public class SpellChecker {
         return result;
     }
 
+    /**
+     * Replaces misspelled words with their best suggestion, but only when we are fairly sure:
+     * the best score must beat the second best by at least 1.0 (or be the only suggestion).
+     * Words with no suggestion, or with a close call, are left as they are and counted as skipped.
+     */
+    public AutoCorrectResult autoCorrect(String text) {
+        StringBuilder corrected = new StringBuilder();
+        List<String> changes = new ArrayList<>();
+        int skipped = 0;
+        int copiedUpTo = 0; // text before this position is already in "corrected"
+        for (Token token : tokenizer.tokenize(text)) {
+            if (isCorrect(token.getWord())) {
+                continue;
+            }
+            List<Suggestion> suggestions = suggest(token.getWord());
+            if (!isClearWinner(suggestions)) {
+                skipped++;
+                continue;
+            }
+            String replacement = suggestions.get(0).getWord();
+            corrected.append(text, copiedUpTo, token.getStart()).append(replacement);
+            copiedUpTo = token.getEnd();
+            changes.add(token.getWord() + " -> " + replacement);
+        }
+        corrected.append(text, copiedUpTo, text.length());
+        return new AutoCorrectResult(corrected.toString(), changes, skipped);
+    }
+
+    /** True if there is a best suggestion that is clearly better than the runner-up. */
+    private static boolean isClearWinner(List<Suggestion> suggestions) {
+        if (suggestions.isEmpty()) {
+            return false;
+        }
+        if (suggestions.size() == 1) {
+            return true;
+        }
+        // small tolerance so a gap of exactly 1.0 is not lost to rounding
+        return suggestions.get(0).getScore() - suggestions.get(1).getScore() >= AUTO_CORRECT_MARGIN - 1e-9;
+    }
+
     /** Delegates candidate lookup to the configured CandidateSearcher, then ranks matches. */
     private List<Suggestion> findSuggestions(String lower) {
         List<Candidate> candidates = searcher.search(lower, MAX_DISTANCE);
         double logMax = Math.log(dictionary.maxFrequency() + 1.0);
+        String sound = Soundex.encode(lower);
         List<Suggestion> found = new ArrayList<>(candidates.size());
         for (Candidate candidate : candidates) {
-            long frequency = dictionary.frequency(candidate.getWord());
+            String candidateWord = candidate.getWord();
+            long frequency = dictionary.frequency(candidateWord);
             double popularity = logMax == 0 ? 0 : Math.log(frequency + 1.0) / logMax;
-            double score = -DISTANCE_PENALTY * candidate.getDistance() + FREQUENCY_WEIGHT * popularity;
-            found.add(new Suggestion(candidate.getWord(), candidate.getDistance(), frequency, score));
+            double distancePart = -DISTANCE_PENALTY * candidate.getDistance();
+            double frequencyPart = FREQUENCY_WEIGHT * popularity;
+            boolean soundsAlike = !sound.isEmpty() && sound.equals(Soundex.encode(candidateWord));
+            boolean sameFirstLetter = !candidateWord.isEmpty() && candidateWord.charAt(0) == lower.charAt(0);
+            found.add(new Suggestion(candidateWord, candidate.getDistance(), frequency, distancePart, frequencyPart,
+                    soundsAlike ? SOUND_BONUS : 0, sameFirstLetter ? FIRST_LETTER_BONUS : 0, LEARNED_BONUS));
         }
         Collections.sort(found);
         int count = Math.min(MAX_SUGGESTIONS, found.size());

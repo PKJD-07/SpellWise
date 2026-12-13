@@ -1,23 +1,37 @@
 package com.spellwise.engine;
 
+import java.util.Locale;
 import java.util.Objects;
 
 /**
  * One possible correction: the word, how many edits away it is, how common it is,
- * and the score that ranks it. Sorting a list of Suggestions puts the best score first.
+ * and the score that ranks it. The score is the sum of five parts (distance, frequency,
+ * sound, first letter, learned) which are all kept, so explain() can show why it ranks here.
+ * Sorting a list of Suggestions puts the best score first.
  */
 public class Suggestion implements Comparable<Suggestion> {
 
     private final String word;
     private final int distance;
     private final long frequency;
+    private final double distancePart;
+    private final double frequencyPart;
+    private final double soundBonus;
+    private final double firstLetterBonus;
+    private final double learnedBonus;
     private final double score;
 
-    public Suggestion(String word, int distance, long frequency, double score) {
+    public Suggestion(String word, int distance, long frequency, double distancePart, double frequencyPart,
+                      double soundBonus, double firstLetterBonus, double learnedBonus) {
         this.word = Objects.requireNonNull(word, "word");
         this.distance = distance;
         this.frequency = frequency;
-        this.score = score;
+        this.distancePart = distancePart;
+        this.frequencyPart = frequencyPart;
+        this.soundBonus = soundBonus;
+        this.firstLetterBonus = firstLetterBonus;
+        this.learnedBonus = learnedBonus;
+        this.score = distancePart + frequencyPart + soundBonus + firstLetterBonus + learnedBonus;
     }
 
     public String getWord() {
@@ -36,9 +50,56 @@ public class Suggestion implements Comparable<Suggestion> {
         return score;
     }
 
+    public double getDistancePart() {
+        return distancePart;
+    }
+
+    public double getFrequencyPart() {
+        return frequencyPart;
+    }
+
+    public double getSoundBonus() {
+        return soundBonus;
+    }
+
+    public double getFirstLetterBonus() {
+        return firstLetterBonus;
+    }
+
+    public double getLearnedBonus() {
+        return learnedBonus;
+    }
+
+    /**
+     * The score broken into its parts, e.g.
+     * "distance -3.0, frequency +5.0, sounds alike +0.3, same first letter +0.4".
+     * A bonus that is zero is left out.
+     */
+    public String explain() {
+        StringBuilder text = new StringBuilder();
+        text.append(part("distance", distancePart));
+        text.append(", ").append(part("frequency", frequencyPart));
+        if (soundBonus != 0) {
+            text.append(", ").append(part("sounds alike", soundBonus));
+        }
+        if (firstLetterBonus != 0) {
+            text.append(", ").append(part("same first letter", firstLetterBonus));
+        }
+        if (learnedBonus != 0) {
+            text.append(", ").append(part("learned", learnedBonus));
+        }
+        return text.toString();
+    }
+
+    /** "name +1.5" (always with a sign; "+0.0" instead of "-0.0"). */
+    private static String part(String name, double value) {
+        return name + " " + String.format(Locale.ROOT, "%+.1f", value + 0.0);
+    }
+
     /** Same suggestion with a different spelling of the word (used to copy the user's capitalisation). */
     public Suggestion withWord(String newWord) {
-        return new Suggestion(newWord, distance, frequency, score);
+        return new Suggestion(newWord, distance, frequency, distancePart, frequencyPart,
+                soundBonus, firstLetterBonus, learnedBonus);
     }
 
     /** Higher score first; equal scores are ordered alphabetically so results are stable. */
