@@ -66,6 +66,15 @@ class LearningTest {
     }
 
     @Test
+    void ignoredWordCountsAsCorrectOnlyInThisSession() throws Exception {
+        SpellChecker checker = newChecker(loadDictionary());
+        assertTrue(!checker.isCorrect("zorblax"));
+        checker.ignoreWord("Zorblax");
+        assertTrue(checker.isCorrect("zorblax"));
+        assertTrue(!newChecker(loadDictionary()).isCorrect("zorblax"), "a new session forgets ignored words");
+    }
+
+    @Test
     void addedWordIsSuggestedAndRemovedWordIsNot() throws Exception {
         WordDictionary dictionary = loadDictionary();
         SpellChecker checker = newChecker(dictionary);

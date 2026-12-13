@@ -9,26 +9,42 @@ import com.spellwise.engine.Token;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.UncheckedIOException;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.KeyStroke;
+import javax.swing.Timer;
+import javax.swing.undo.CompoundEdit;
+import javax.swing.undo.UndoManager;
 
 /**
  * The "Spell Check" tab. Left: the text and its buttons. Right: the misspellings and their
  * suggestions (ResultsPanel). Results are cleared whenever the text changes, so a highlight can
- * never point at the wrong word. The check runs in a CheckWorker, one at a time.
+ * never point at the wrong word. The check runs in a CheckWorker, one at a time, and starts by
+ * itself 350 ms after the user stops typing. Right-click opens a menu, Ctrl+Z / Ctrl+Y undo and redo.
  */
 final class SpellCheckPanel extends JPanel {
 
     private static final int MAX_TEXT_LENGTH = 20_000;
+    private static final int AUTO_CHECK_DELAY_MS = 350; // pause after the last key before checking
     private static final String SAMPLE_TEXT = "I recieved a leter from my freind yesterday. "
             + "He definately wants to seperate the old books from the new ones, "
             + "but teh shelf is too small. We will meet tommorow at the libary.";
@@ -50,6 +66,14 @@ final class SpellCheckPanel extends JPanel {
     private AutoCorrectWorker autoWorker; // not null while an auto-correct is running
     private Consumer<Boolean> busyListener = isBusy -> { };
     private BiConsumer<String, String> dpTableListener = (misspelled, correct) -> { };
+
+    /** Waits until the user stops typing, then starts a check. It runs on the Swing thread, the check does not. */
+    private final Timer autoCheckTimer = new Timer(AUTO_CHECK_DELAY_MS, e -> runCheck());
+    private final UndoManager undoManager = new UndoManager();
+    /** Goes up on every edit and every new check; a result from an older number is out of date and is dropped. */
+    private int latestCheck;
+    private boolean checkAgain; // a check was asked for while an older one was still stopping
+    private CompoundEdit groupedEdit; // not null while several text edits count as one undo step
 
     SpellCheckPanel() {
         super(new BorderLayout(0, 8));
@@ -85,9 +109,19 @@ final class SpellCheckPanel extends JPanel {
         runCheck();
     }
 
-    /** Starts a check on a background thread (does nothing if one is already running). */
+    /**
+     * Starts a check on a background thread. If an older check is still finishing, it is told to
+     * stop and the new check starts as soon as it has (the checker is not thread-safe, so two
+     * checks never run at the same time).
+     */
     void runCheck() {
-        if (checker == null || worker != null || autoWorker != null) {
+        autoCheckTimer.stop(); // this check replaces any check that was waiting for the timer
+        if (checker == null || autoWorker != null) {
+            return;
+        }
+        if (worker != null) {
+            worker.requestCancel();
+            checkAgain = true;
             return;
         }
         String text = textArea.getText();
@@ -97,8 +131,9 @@ final class SpellCheckPanel extends JPanel {
         }
         clearResults("Checking...");
         statsLabel.setText("Checking... 0%");
+        int checkNumber = ++latestCheck;
         worker = new CheckWorker(checker, text, this::showProgress,
-                result -> showResult(text, result), this::showFailure);
+                result -> showResult(checkNumber, result), error -> showFailure(checkNumber, error));
         updateControls();
         busyListener.accept(true);
         worker.execute();
@@ -149,17 +184,30 @@ final class SpellCheckPanel extends JPanel {
             }
         });
         clearButton.addActionListener(e -> {
-            textArea.setText("");
+            asOneUndoStep(() -> textArea.setText(""));
             textArea.requestFocusInWindow();
         });
         sampleButton.addActionListener(e -> {
-            textArea.setText(SAMPLE_TEXT);
+            asOneUndoStep(() -> textArea.setText(SAMPLE_TEXT));
             runCheck();
         });
         showTableButton.addActionListener(e -> showDpTable());
         autoCorrectButton.addActionListener(e -> runAutoCorrect());
 
+        autoCheckTimer.setRepeats(false); // one check per pause, not one every 350 ms
         textArea.getDocument().addDocumentListener(new DocumentChangeListener(this::textChanged));
+        installUndoRedo();
+        textArea.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                showContextMenu(e); // on some systems the right button opens the menu on press...
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                showContextMenu(e); // ...on others (Windows) on release
+            }
+        });
         results.onSelection(this::misspellingSelected);
         results.onReplace(this::replaceSelected);
         results.onAddWord(this::addSelectedWordToDictionary);
@@ -167,14 +215,187 @@ final class SpellCheckPanel extends JPanel {
 
     // ---------- reacting to the user ----------
 
-    /** Any edit makes the old results wrong: stop a running check and clear everything. */
+    /**
+     * Any edit makes the old results wrong: stop a running check, clear everything and
+     * (re)start the timer, so the text is checked 350 ms after the last key.
+     */
     private void textChanged() {
+        latestCheck++; // a check that is still running is now out of date
         if (worker != null) {
             worker.requestCancel();
         }
-        clearResults(worker != null ? "Checking..."
-                : textArea.getText().isBlank() ? "Type or paste some text, then click Check."
-                : "Text changed. Click Check to update.");
+        boolean blank = textArea.getText().isBlank();
+        clearResults(blank ? "Type or paste some text, then click Check."
+                : checker == null ? "Text changed. Click Check to update."
+                : "Text changed. Checking in a moment...");
+        if (checker != null && !blank) {
+            autoCheckTimer.restart();
+        } else {
+            autoCheckTimer.stop();
+        }
+    }
+
+    // ---------- undo / redo ----------
+
+    /** Ctrl+Z undoes and Ctrl+Y redoes the last edits of the text. */
+    private void installUndoRedo() {
+        textArea.getDocument().addUndoableEditListener(e -> {
+            if (groupedEdit != null) {
+                groupedEdit.addEdit(e.getEdit()); // part of one bigger action
+            } else {
+                undoManager.addEdit(e.getEdit());
+            }
+        });
+        bindKey(KeyEvent.VK_Z, "undo", () -> {
+            if (undoManager.canUndo()) {
+                undoManager.undo();
+            }
+        });
+        bindKey(KeyEvent.VK_Y, "redo", () -> {
+            if (undoManager.canRedo()) {
+                undoManager.redo();
+            }
+        });
+    }
+
+    /** Replacing text removes and inserts; grouping those edits makes Ctrl+Z undo the whole replacement at once. */
+    private void asOneUndoStep(Runnable edit) {
+        groupedEdit = new CompoundEdit();
+        try {
+            edit.run();
+        } finally {
+            groupedEdit.end();
+            if (groupedEdit.isSignificant()) { // an empty step would only confuse Ctrl+Z
+                undoManager.addEdit(groupedEdit);
+            }
+            groupedEdit = null;
+        }
+    }
+
+    private void bindKey(int keyCode, String name, Runnable action) {
+        textArea.getInputMap().put(KeyStroke.getKeyStroke(keyCode, InputEvent.CTRL_DOWN_MASK), name);
+        textArea.getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                action.run();
+            }
+        });
+    }
+
+    // ---------- right-click menu ----------
+
+    /** Right-click: on a misspelled word show its suggestions and actions, anywhere else show Cut / Copy / Paste. */
+    private void showContextMenu(MouseEvent e) {
+        if (!e.isPopupTrigger()) {
+            return;
+        }
+        int offset = textArea.viewToModel2D(e.getPoint());
+        Misspelling hit = misspellingAt(offset);
+        JPopupMenu menu;
+        if (hit == null) {
+            menu = buildEditMenu();
+        } else {
+            Token token = hit.getToken();
+            textArea.select(token.getStart(), token.getEnd()); // show which word the menu is about
+            menu = buildMisspellingMenu(hit);
+        }
+        menu.show(textArea, e.getX(), e.getY());
+    }
+
+    /** The misspelling whose word contains this text position, or null (results exist only while the text is unchanged). */
+    private Misspelling misspellingAt(int offset) {
+        for (Misspelling misspelling : results.getMisspellings()) {
+            Token token = misspelling.getToken();
+            if (offset >= token.getStart() && offset < token.getEnd()) {
+                return misspelling;
+            }
+        }
+        return null;
+    }
+
+    private JPopupMenu buildMisspellingMenu(Misspelling misspelling) {
+        JPopupMenu menu = new JPopupMenu();
+        int checkNumber = latestCheck; // the menu belongs to the results of this check
+        List<Suggestion> suggestions = misspelling.getSuggestions();
+        if (suggestions.isEmpty()) {
+            JMenuItem none = new JMenuItem("(no suggestions)");
+            none.setEnabled(false);
+            menu.add(none);
+        }
+        for (int i = 0; i < suggestions.size(); i++) {
+            Suggestion suggestion = suggestions.get(i);
+            JMenuItem item = new JMenuItem(suggestion.getWord());
+            if (i == 0) {
+                item.setFont(item.getFont().deriveFont(Font.BOLD)); // the best suggestion
+            }
+            item.addActionListener(e -> applySuggestion(misspelling, suggestion, checkNumber));
+            menu.add(item);
+        }
+        menu.addSeparator();
+
+        JMenuItem ignore = new JMenuItem("Ignore");
+        ignore.addActionListener(e -> ignoreWord(misspelling, checkNumber));
+        menu.add(ignore);
+
+        JMenuItem add = new JMenuItem("Add to dictionary");
+        add.addActionListener(e -> addWordToDictionary(misspelling, checkNumber));
+        menu.add(add);
+
+        JMenuItem showTable = new JMenuItem("Show DP table");
+        showTable.setEnabled(!suggestions.isEmpty());
+        showTable.addActionListener(e -> {
+            if (!suggestions.isEmpty()) {
+                dpTableListener.accept(misspelling.getToken().getWord(), suggestions.get(0).getWord());
+            }
+        });
+        menu.add(showTable);
+        return menu;
+    }
+
+    private JPopupMenu buildEditMenu() {
+        JPopupMenu menu = new JPopupMenu();
+        boolean hasSelection = textArea.getSelectionStart() != textArea.getSelectionEnd();
+        JMenuItem cut = new JMenuItem("Cut");
+        cut.setEnabled(hasSelection);
+        cut.addActionListener(e -> textArea.cut());
+        JMenuItem copy = new JMenuItem("Copy");
+        copy.setEnabled(hasSelection);
+        copy.addActionListener(e -> textArea.copy());
+        JMenuItem paste = new JMenuItem("Paste");
+        paste.addActionListener(e -> textArea.paste());
+        menu.add(cut);
+        menu.add(copy);
+        menu.add(paste);
+        return menu;
+    }
+
+    private boolean busy() {
+        return checker == null || worker != null || autoWorker != null;
+    }
+
+    /**
+     * Menu actions may run a little after the menu was built. checkNumber is latestCheck from the
+     * time the results were shown: if it has changed, the text or the results are different now.
+     * Says why in the status line when the action cannot be done.
+     */
+    private boolean canChangeText(int checkNumber) {
+        if (busy()) {
+            statsLabel.setText("Wait for the check to finish.");
+            return false;
+        }
+        if (checkNumber != latestCheck) {
+            statsLabel.setText("The text changed. Right-click the word again.");
+            return false;
+        }
+        return true;
+    }
+
+    private void ignoreWord(Misspelling misspelling, int checkNumber) {
+        if (!canChangeText(checkNumber)) {
+            return;
+        }
+        checker.ignoreWord(misspelling.getToken().getWord());
+        runCheck(); // every copy of the word loses its underline
     }
 
     /** Selects the word in the text, colours it blue and enables the DP table button. */
@@ -195,23 +416,36 @@ final class SpellCheckPanel extends JPanel {
     private void replaceSelected() {
         Misspelling misspelling = results.getSelectedMisspelling();
         Suggestion suggestion = results.getSelectedSuggestion();
-        if (worker != null || autoWorker != null || misspelling == null || suggestion == null) {
+        if (misspelling != null && suggestion != null) {
+            applySuggestion(misspelling, suggestion, latestCheck);
+        }
+    }
+
+    /** Replaces the misspelled word with the suggestion and tells the checker, so it learns from the choice. */
+    private void applySuggestion(Misspelling misspelling, Suggestion suggestion, int checkNumber) {
+        Token token = misspelling.getToken();
+        if (!canChangeText(checkNumber)) {
             return;
         }
-        Token token = misspelling.getToken();
         try {
             checker.acceptCorrection(token.getWord(), suggestion.getWord()); // the checker learns from this choice
         } catch (UncheckedIOException e) {
             statsLabel.setText("Could not save what was learned: " + e.getMessage()); // still replace the word
         }
-        textArea.replaceRange(suggestion.getWord(), token.getStart(), token.getEnd());
+        asOneUndoStep(() -> textArea.replaceRange(suggestion.getWord(), token.getStart(), token.getEnd()));
         runCheck();
     }
 
     /** Adds the selected misspelled word to the dictionary (saved in data/user_words.txt), then checks again. */
     private void addSelectedWordToDictionary() {
         Misspelling misspelling = results.getSelectedMisspelling();
-        if (checker == null || worker != null || autoWorker != null || misspelling == null) {
+        if (misspelling != null) {
+            addWordToDictionary(misspelling, latestCheck);
+        }
+    }
+
+    private void addWordToDictionary(Misspelling misspelling, int checkNumber) {
+        if (!canChangeText(checkNumber)) {
             return;
         }
         try {
@@ -260,12 +494,16 @@ final class SpellCheckPanel extends JPanel {
         finishAutoCorrect();
         if (!textArea.getText().equals(originalText)) {
             statsLabel.setText("The text changed while auto-correcting, so nothing was applied.");
+            if (!autoCheckTimer.isRunning()) {
+                runCheck(); // the timer already fired while auto-correct ran, and it only fires once
+            }
             return;
         }
         if (result.getChanges().isEmpty()) {
             statsLabel.setText("Auto-correct changed nothing.");
+            runCheck(); // a check may have been waiting for the timer while auto-correct ran
         } else {
-            textArea.setText(result.getCorrectedText()); // clears the old results
+            asOneUndoStep(() -> textArea.setText(result.getCorrectedText())); // clears the old results
             runCheck();
         }
         JTextArea summary = new JTextArea(autoCorrectSummary(result), 10, 36);
@@ -311,10 +549,11 @@ final class SpellCheckPanel extends JPanel {
         }
     }
 
-    private void showResult(String checkedText, CheckWorker.Result result) {
+    private void showResult(int checkNumber, CheckWorker.Result result) {
         finishCheck();
-        if (!textArea.getText().equals(checkedText)) {
-            textChanged(); // the user typed while we were checking; the result no longer fits
+        if (checkNumber != latestCheck || checkAgain) {
+            // the user typed (or asked for a newer check) while we were checking: this result is out of date
+            startQueuedCheck();
             return;
         }
         if (result.isCancelled()) {
@@ -328,8 +567,20 @@ final class SpellCheckPanel extends JPanel {
                 result.getWordCount(), result.getMisspellings().size(), result.getMillis()));
     }
 
-    private void showFailure(Throwable error) {
+    /** If a check was asked for while the last one was stopping, start it now. */
+    private void startQueuedCheck() {
+        if (checkAgain) {
+            checkAgain = false;
+            runCheck();
+        }
+    }
+
+    private void showFailure(int checkNumber, Throwable error) {
         finishCheck();
+        if (checkNumber != latestCheck || checkAgain) {
+            startQueuedCheck(); // an out-of-date check failed; the newer one will show its own result
+            return;
+        }
         clearResults("The check failed.");
         JOptionPane.showMessageDialog(this, "The spell check failed:\n" + error,
                 "Spell check error", JOptionPane.ERROR_MESSAGE);

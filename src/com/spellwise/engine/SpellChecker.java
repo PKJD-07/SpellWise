@@ -10,10 +10,12 @@ import com.spellwise.index.TrieSearcher;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The one entry point to spell checking (Facade pattern): it hides the dictionary,
@@ -35,6 +37,8 @@ public class SpellChecker {
     private final WordDictionary dictionary;
     private final Tokenizer tokenizer = new Tokenizer();
     private final LearningModel learning;
+    /** lowercase words the user chose to ignore in this session */
+    private final Set<String> ignored = new HashSet<>();
     /** lowercase word -> its suggestions (lowercase); cleared when the algorithm or searcher changes */
     private final Map<String, List<Suggestion>> cache = new HashMap<>();
     private EditDistance algorithm;
@@ -72,6 +76,11 @@ public class SpellChecker {
                 cache.clear();
             }
         });
+    }
+
+    /** The user chose "Ignore": this word counts as correct until the program is closed (it is not saved). */
+    public void ignoreWord(String word) {
+        ignored.add(straightenApostrophes(word).toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -116,7 +125,7 @@ public class SpellChecker {
             return true;
         }
         String lower = straight.toLowerCase(Locale.ROOT);
-        if (dictionary.contains(lower)) {
+        if (dictionary.contains(lower) || ignored.contains(lower)) {
             return true;
         }
         if (lower.endsWith("'s") && dictionary.contains(lower.substring(0, lower.length() - 2))) {
