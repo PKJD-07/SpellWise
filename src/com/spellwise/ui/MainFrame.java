@@ -3,6 +3,7 @@ package com.spellwise.ui;
 import com.spellwise.dictionary.DictionaryLoadException;
 import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.distance.EditDistance;
+import com.spellwise.engine.LearningModel;
 import com.spellwise.engine.SpellChecker;
 import com.spellwise.index.BruteForceSearcher;
 import com.spellwise.index.CandidateSearcher;
@@ -210,7 +211,7 @@ public final class MainFrame extends JFrame {
         searchBox.addItem(trieSearcher);
         searchBox.setSelectedItem(trieSearcher); // TrieSearcher by default
 
-        checker = new SpellChecker(dictionary, selectedAlg, trieSearcher);
+        checker = new SpellChecker(dictionary, selectedAlg, trieSearcher, LearningModel.load());
         statusBar.setBusy(false, "Ready");
         statusBar.setWordCount(dictionary.size());
         algorithmBox.setEnabled(true);

@@ -1,5 +1,6 @@
 package com.spellwise.engine;
 
+import com.spellwise.dictionary.DictionaryListener;
 import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.distance.DamerauLevenshteinDistance;
 import com.spellwise.distance.EditDistance;
@@ -27,12 +28,13 @@ public class SpellChecker {
     private static final double FREQUENCY_WEIGHT = 5.0;
     private static final double SOUND_BONUS = 0.3;
     private static final double FIRST_LETTER_BONUS = 0.4;
-    private static final double LEARNED_BONUS = 0.0; // nothing is learned yet
+    private static final double LEARNED_BONUS = 6.0; // the user chose this suggestion for this word before
     /** autoCorrect only changes a word if the best suggestion beats the second by this much. */
     private static final double AUTO_CORRECT_MARGIN = 1.0;
 
     private final WordDictionary dictionary;
     private final Tokenizer tokenizer = new Tokenizer();
+    private final LearningModel learning;
     /** lowercase word -> its suggestions (lowercase); cleared when the algorithm or searcher changes */
     private final Map<String, List<Suggestion>> cache = new HashMap<>();
     private EditDistance algorithm;
@@ -47,10 +49,38 @@ public class SpellChecker {
     }
 
     public SpellChecker(WordDictionary dictionary, EditDistance algorithm, CandidateSearcher searcher) {
+        this(dictionary, algorithm, searcher, new LearningModel());
+    }
+
+    /** Same as above, with a LearningModel that remembers the user's choices (e.g. one saved in data/learning.txt). */
+    public SpellChecker(WordDictionary dictionary, EditDistance algorithm, CandidateSearcher searcher,
+                        LearningModel learning) {
         this.dictionary = Objects.requireNonNull(dictionary, "dictionary");
         this.algorithm = Objects.requireNonNull(algorithm, "algorithm");
         this.searcher = Objects.requireNonNull(searcher, "searcher");
+        this.learning = Objects.requireNonNull(learning, "learning");
         this.searcher.setAlgorithm(this.algorithm);
+        // Observer: when the user adds or removes a word, old suggestions may be wrong, so forget them
+        dictionary.addListener(new DictionaryListener() {
+            @Override
+            public void wordAdded(String word) {
+                cache.clear();
+            }
+
+            @Override
+            public void wordRemoved(String word) {
+                cache.clear();
+            }
+        });
+    }
+
+    /**
+     * The user applied a suggestion: remember it, so next time this suggestion is ranked higher
+     * for the same misspelling.
+     */
+    public void acceptCorrection(String misspelled, String chosen) {
+        learning.record(misspelled, chosen);
+        cache.remove(straightenApostrophes(misspelled).toLowerCase(Locale.ROOT));
     }
 
     public WordDictionary getDictionary() {
@@ -97,7 +127,8 @@ public class SpellChecker {
     /**
      * The best corrections for a word: dictionary words that are at most 2 edits away,
      * ranked by score = -3 * distance + 5 * log(frequency + 1) / log(maxFrequency + 1)
-     * + 0.3 if it sounds alike (same Soundex) + 0.4 if it starts with the same letter.
+     * + 0.3 if it sounds alike (same Soundex) + 0.4 if it starts with the same letter
+     * + 6 if the user chose this suggestion for this word before (see acceptCorrection).
      */
     public List<Suggestion> suggest(String word) {
         String straight = straightenApostrophes(word);
@@ -178,7 +209,8 @@ public class SpellChecker {
             boolean soundsAlike = !sound.isEmpty() && sound.equals(Soundex.encode(candidateWord));
             boolean sameFirstLetter = !candidateWord.isEmpty() && candidateWord.charAt(0) == lower.charAt(0);
             found.add(new Suggestion(candidateWord, candidate.getDistance(), frequency, distancePart, frequencyPart,
-                    soundsAlike ? SOUND_BONUS : 0, sameFirstLetter ? FIRST_LETTER_BONUS : 0, LEARNED_BONUS));
+                    soundsAlike ? SOUND_BONUS : 0, sameFirstLetter ? FIRST_LETTER_BONUS : 0,
+                    learning.count(lower, candidateWord) > 0 ? LEARNED_BONUS : 0));
         }
         Collections.sort(found);
         int count = Math.min(MAX_SUGGESTIONS, found.size());

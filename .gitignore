@@ -30,4 +30,5 @@ replay*.log
 # Note: jars in lib/ are committed on purpose so teammates don't need to download them.
 bin/
 data/user_words.txt
+data/learning.txt
 CLAUDE.md

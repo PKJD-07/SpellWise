@@ -1,5 +1,6 @@
 package com.spellwise.index;
 
+import com.spellwise.dictionary.DictionaryListener;
 import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.distance.DamerauLevenshteinDistance;
 import com.spellwise.distance.EditDistance;
@@ -9,8 +10,10 @@ import java.util.Objects;
 /**
  * Indexed searcher backed by a Trie that shares dynamic programming rows across common
  * prefixes and prunes subtrees whose minimum edit distance exceeds maxDistance.
+ * It also listens to the dictionary (Observer pattern), so words the user adds or removes
+ * are added to or removed from the Trie right away.
  */
-public class TrieSearcher implements CandidateSearcher {
+public class TrieSearcher implements CandidateSearcher, DictionaryListener {
 
     private final Trie trie;
     private boolean allowTransposition;
@@ -24,6 +27,17 @@ public class TrieSearcher implements CandidateSearcher {
             this.trie.insert(word);
         }
         this.allowTransposition = algorithm instanceof DamerauLevenshteinDistance;
+        dictionary.addListener(this);
+    }
+
+    @Override
+    public void wordAdded(String word) {
+        trie.insert(word);
+    }
+
+    @Override
+    public void wordRemoved(String word) {
+        trie.remove(word);
     }
 
     @Override

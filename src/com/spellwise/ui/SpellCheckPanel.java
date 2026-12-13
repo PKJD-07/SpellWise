@@ -1,5 +1,6 @@
 package com.spellwise.ui;
 
+import com.spellwise.dictionary.InvalidWordException;
 import com.spellwise.engine.AutoCorrectResult;
 import com.spellwise.engine.Misspelling;
 import com.spellwise.engine.SpellChecker;
@@ -9,6 +10,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Insets;
+import java.io.UncheckedIOException;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.JButton;
@@ -160,6 +162,7 @@ final class SpellCheckPanel extends JPanel {
         textArea.getDocument().addDocumentListener(new DocumentChangeListener(this::textChanged));
         results.onSelection(this::misspellingSelected);
         results.onReplace(this::replaceSelected);
+        results.onAddWord(this::addSelectedWordToDictionary);
     }
 
     // ---------- reacting to the user ----------
@@ -196,8 +199,28 @@ final class SpellCheckPanel extends JPanel {
             return;
         }
         Token token = misspelling.getToken();
+        checker.acceptCorrection(token.getWord(), suggestion.getWord()); // the checker learns from this choice
         textArea.replaceRange(suggestion.getWord(), token.getStart(), token.getEnd());
         runCheck();
+    }
+
+    /** Adds the selected misspelled word to the dictionary (saved in data/user_words.txt), then checks again. */
+    private void addSelectedWordToDictionary() {
+        Misspelling misspelling = results.getSelectedMisspelling();
+        if (checker == null || worker != null || autoWorker != null || misspelling == null) {
+            return;
+        }
+        try {
+            checker.getDictionary().addUserWord(misspelling.getToken().getWord());
+        } catch (InvalidWordException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Cannot add word", JOptionPane.WARNING_MESSAGE);
+            return;
+        } catch (UncheckedIOException e) {
+            JOptionPane.showMessageDialog(this, "The word could not be saved:\n" + e.getMessage(),
+                    "Cannot add word", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        runCheck(); // the word is known now, so it disappears from the misspellings
     }
 
     /** Opens the DP Table tab for the selected misspelling and the selected suggestion (the top one unless you picked another). */
