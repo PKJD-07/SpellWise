@@ -99,7 +99,7 @@ final class WhyDpPanel extends JPanel {
         countRenderer.setHorizontalAlignment(SwingConstants.RIGHT);
         countRenderer.setFont(Theme.TEXT_FONT.deriveFont(Font.BOLD, 16f));
         resultTable.getColumnModel().getColumn(1).setCellRenderer(countRenderer);
-        JScrollPane tableScroll = new JScrollPane(resultTable);
+        JScrollPane tableScroll = Theme.styleScrollPane(new JScrollPane(resultTable));
 
         summaryLabel.setFont(Theme.TEXT_FONT.deriveFont(Font.BOLD));
         summaryLabel.setForeground(Theme.ACCENT);
@@ -118,7 +118,7 @@ final class WhyDpPanel extends JPanel {
         explanation.setWrapStyleWord(true);
         explanation.setFont(Theme.TEXT_FONT);
         explanation.setCaretPosition(0);
-        JScrollPane explanationScroll = new JScrollPane(explanation);
+        JScrollPane explanationScroll = Theme.styleScrollPane(new JScrollPane(explanation));
         explanationScroll.setPreferredSize(new Dimension(380, 170));
 
         JPanel center = new JPanel(new GridLayout(1, 2, 12, 0));

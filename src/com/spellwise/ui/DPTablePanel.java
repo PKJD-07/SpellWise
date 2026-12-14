@@ -85,7 +85,7 @@ final class DPTablePanel extends JPanel {
         ScrollableColumn column = new ScrollableColumn();
         column.add(body, BorderLayout.CENTER);
         column.add(new WhyDpPanel(), BorderLayout.SOUTH);
-        JScrollPane scrollArea = new JScrollPane(column);
+        JScrollPane scrollArea = Theme.styleScrollPane(new JScrollPane(column));
         scrollArea.setBorder(BorderFactory.createEmptyBorder());
         scrollArea.getVerticalScrollBar().setUnitIncrement(16);
         add(buildControls(), BorderLayout.NORTH);
@@ -149,7 +149,7 @@ final class DPTablePanel extends JPanel {
     private JPanel buildTableSection() {
         JPanel corner = new JPanel();
         corner.setBackground(Theme.HEADER_CELL_BACKGROUND);
-        JScrollPane scroll = new JScrollPane(table);
+        JScrollPane scroll = Theme.styleScrollPane(new JScrollPane(table));
         scroll.setRowHeaderView(rowHeader);
         scroll.setCorner(JScrollPane.UPPER_LEFT_CORNER, corner);
         scroll.getViewport().setBackground(Color.WHITE);
@@ -193,7 +193,7 @@ final class DPTablePanel extends JPanel {
         explanationArea.setLineWrap(true);
         explanationArea.setWrapStyleWord(true);
         explanationArea.setFont(Theme.TEXT_FONT);
-        JScrollPane scroll = new JScrollPane(explanationArea);
+        JScrollPane scroll = Theme.styleScrollPane(new JScrollPane(explanationArea));
         scroll.setPreferredSize(new Dimension(300, 100));
 
         JPanel section = new JPanel(new BorderLayout());
@@ -210,7 +210,7 @@ final class DPTablePanel extends JPanel {
         stepList.setVisibleRowCount(3);
         stepList.setFixedCellWidth(260);
 
-        JScrollPane steps = new JScrollPane(stepList);
+        JScrollPane steps = Theme.styleScrollPane(new JScrollPane(stepList));
         steps.setBorder(BorderFactory.createTitledBorder(BorderFactory.createLineBorder(Theme.LINE),
                 "Edit steps, from the start of the word to the end"));
 

@@ -5,6 +5,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JScrollPane;
 import javax.swing.UIManager;
 import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.border.Border;
@@ -62,6 +63,19 @@ final class Theme {
         return BorderFactory.createCompoundBorder(
                 BorderFactory.createTitledBorder(BorderFactory.createLineBorder(LINE), title),
                 padding(8));
+    }
+
+    /**
+     * Gives a scroll pane the slim modern scroll bars, a faster scroll speed and a thin light border
+     * instead of the 3D one. Every scroll pane in the app goes through here. Returns the same pane.
+     */
+    static JScrollPane styleScrollPane(JScrollPane pane) {
+        pane.getVerticalScrollBar().setUI(new ModernScrollBarUI());
+        pane.getHorizontalScrollBar().setUI(new ModernScrollBarUI());
+        pane.getVerticalScrollBar().setUnitIncrement(16);
+        pane.getHorizontalScrollBar().setUnitIncrement(16);
+        pane.setBorder(BorderFactory.createLineBorder(LINE));
+        return pane;
     }
 
     /** Gives all the buttons one size (the widest width, a fixed height), so a row of buttons looks tidy. */
