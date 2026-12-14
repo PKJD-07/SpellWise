@@ -5,6 +5,7 @@ import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.engine.Misspelling;
 import com.spellwise.engine.SpellChecker;
 import com.spellwise.engine.Suggestion;
+import com.spellwise.eval.AccuracyEvaluator;
 import com.spellwise.ui.MainFrame;
 import java.awt.GraphicsEnvironment;
 import java.io.BufferedReader;
@@ -15,14 +16,16 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Program entry point. With --cli it runs a console spell checker; without it, it opens
- * the Swing window.
+ * Program entry point. With --cli it runs a console spell checker, with --eval it prints the
+ * accuracy table; without either it opens the Swing window.
  */
 public class Main {
 
     public static void main(String[] args) {
         if (args.length > 0 && args[0].equals("--cli")) {
             runConsole();
+        } else if (args.length > 0 && args[0].equals("--eval")) {
+            runEvaluation();
         } else {
             System.out.println("SpellWise starting");
             if (GraphicsEnvironment.isHeadless()) {
@@ -30,6 +33,17 @@ public class Main {
                 return;
             }
             MainFrame.open();
+        }
+    }
+
+    /** Measures the accuracy of the four ranking configurations and prints the results as a table. */
+    private static void runEvaluation() {
+        try {
+            System.out.println("Evaluating (this takes a few seconds)...");
+            System.out.println(AccuracyEvaluator.formatTable(AccuracyEvaluator.runDefault()));
+        } catch (DictionaryLoadException | IOException e) {
+            System.err.println("Cannot run the evaluation: " + e.getMessage());
+            System.exit(1);
         }
     }
 

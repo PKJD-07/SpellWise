@@ -4,6 +4,7 @@ import com.spellwise.engine.Misspelling;
 import com.spellwise.engine.Suggestion;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.DefaultListModel;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -40,6 +42,8 @@ final class ResultsPanel extends JPanel {
 
     private Consumer<Integer> selectionListener = index -> { };
     private Runnable replaceListener = () -> { };
+    private Runnable addWordListener = () -> { };
+    private final JButton addWordButton = new JButton("Add word to dictionary");
 
     ResultsPanel() {
         super(new GridLayout(2, 1, 0, 8));
@@ -55,7 +59,16 @@ final class ResultsPanel extends JPanel {
         JPanel suggestions = new JPanel(new BorderLayout(0, 6));
         suggestions.setBorder(Theme.section("Suggestions"));
         suggestions.add(new JScrollPane(suggestionList), BorderLayout.CENTER);
-        suggestions.add(hint, BorderLayout.SOUTH);
+
+        addWordButton.setToolTipText("Teach SpellWise this word, so it is no longer reported as a misspelling");
+        addWordButton.setEnabled(false);
+        addWordButton.addActionListener(e -> addWordListener.run());
+        JPanel addRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        addRow.add(addWordButton);
+        JPanel bottom = new JPanel(new BorderLayout(0, 6));
+        bottom.add(hint, BorderLayout.NORTH);
+        bottom.add(addRow, BorderLayout.SOUTH);
+        suggestions.add(bottom, BorderLayout.SOUTH);
 
         add(misspellings);
         add(suggestions);
@@ -71,6 +84,11 @@ final class ResultsPanel extends JPanel {
     /** Called when the user double-clicks a suggestion or presses Enter on it. */
     void onReplace(Runnable listener) {
         this.replaceListener = listener;
+    }
+
+    /** Called when the user clicks "Add word to dictionary" for the selected misspelling. */
+    void onAddWord(Runnable listener) {
+        this.addWordListener = listener;
     }
 
     /** Fills the misspelling list; emptyMessage is what the list says when there is nothing to show. */
@@ -134,6 +152,7 @@ final class ResultsPanel extends JPanel {
     private void showSuggestionsOfSelection() {
         suggestionModel.clear();
         Misspelling selected = misspellingList.getSelectedValue();
+        addWordButton.setEnabled(selected != null);
         if (selected == null) {
             suggestionList.setPlaceholder(PICK_MESSAGE);
         } else {

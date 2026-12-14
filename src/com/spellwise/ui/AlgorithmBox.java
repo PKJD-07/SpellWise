@@ -2,6 +2,7 @@ package com.spellwise.ui;
 
 import com.spellwise.distance.DamerauLevenshteinDistance;
 import com.spellwise.distance.EditDistance;
+import com.spellwise.distance.KeyboardAwareDistance;
 import com.spellwise.distance.LevenshteinDistance;
 import java.awt.Component;
 import javax.swing.DefaultListCellRenderer;
@@ -12,7 +13,8 @@ import javax.swing.JList;
 final class AlgorithmBox extends JComboBox<EditDistance> {
 
     AlgorithmBox() {
-        super(new EditDistance[] {new LevenshteinDistance(), new DamerauLevenshteinDistance()});
+        super(new EditDistance[] {new LevenshteinDistance(), new DamerauLevenshteinDistance(),
+            new KeyboardAwareDistance()});
         setSelectedIndex(1); // Damerau-Levenshtein, the SpellChecker default
         setRenderer(new DefaultListCellRenderer() {
             @Override

@@ -51,6 +51,23 @@ public class Trie {
         current.word = clean;
     }
 
+    /** Removes a word: its end marker is cleared (the letter nodes stay, they are harmless). */
+    public void remove(String word) {
+        if (word == null) {
+            return;
+        }
+        String clean = word.trim().toLowerCase(Locale.ROOT);
+        TrieNode current = root;
+        for (int i = 0; i < clean.length() && current != null; i++) {
+            current = current.children.get(clean.charAt(i));
+        }
+        if (current != null && current.isWord) {
+            current.isWord = false;
+            current.word = null;
+            wordCount--;
+        }
+    }
+
     /** True if the exact word exists in the trie. */
     public boolean contains(String word) {
         if (word == null) {

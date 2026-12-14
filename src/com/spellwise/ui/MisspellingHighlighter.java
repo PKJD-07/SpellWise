@@ -8,11 +8,10 @@ import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultHighlighter;
 import javax.swing.text.Highlighter;
 
-/** Paints the coloured boxes behind words in a text area: light red for each misspelling, light blue for the selected one. */
+/** Marks words in a text area: a red wavy underline for each misspelling, plus a light blue box behind the selected one. */
 final class MisspellingHighlighter {
 
-    private static final Highlighter.HighlightPainter MISSPELLED_PAINTER =
-            new DefaultHighlighter.DefaultHighlightPainter(Theme.MISSPELLED_BACKGROUND);
+    private static final Highlighter.HighlightPainter MISSPELLED_PAINTER = new WavyUnderlinePainter();
     private static final Highlighter.HighlightPainter SELECTED_PAINTER =
             new DefaultHighlighter.DefaultHighlightPainter(Theme.SELECTED_WORD_BACKGROUND);
 
@@ -35,8 +34,10 @@ final class MisspellingHighlighter {
         for (int i = 0; i < misspellings.size(); i++) {
             Token token = misspellings.get(i).getToken();
             try {
-                highlighter.addHighlight(token.getStart(), token.getEnd(),
-                        i == selectedIndex ? SELECTED_PAINTER : MISSPELLED_PAINTER);
+                if (i == selectedIndex) { // the blue box goes first so the underline is drawn on top of it
+                    highlighter.addHighlight(token.getStart(), token.getEnd(), SELECTED_PAINTER);
+                }
+                highlighter.addHighlight(token.getStart(), token.getEnd(), MISSPELLED_PAINTER);
             } catch (BadLocationException e) {
                 throw new IllegalStateException("Token is outside the text: " + token, e);
             }

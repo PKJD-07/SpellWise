@@ -3,6 +3,7 @@ package com.spellwise.ui;
 import com.spellwise.dictionary.DictionaryLoadException;
 import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.distance.EditDistance;
+import com.spellwise.engine.LearningModel;
 import com.spellwise.engine.SpellChecker;
 import com.spellwise.index.BruteForceSearcher;
 import com.spellwise.index.CandidateSearcher;
@@ -13,6 +14,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.io.UncheckedIOException;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
@@ -29,7 +31,7 @@ import javax.swing.SwingWorker;
 
 /**
  * The application window: a dark header with the Search and Algorithm dropdowns,
- * tabs in the middle (Spell Check, DP Table, Speed) and a status bar at the bottom.
+ * tabs in the middle (Spell Check, DP Table, Speed, Accuracy) and a status bar at the bottom.
  * It loads the dictionary and builds the Trie index in the background.
  */
 public final class MainFrame extends JFrame {
@@ -38,6 +40,7 @@ public final class MainFrame extends JFrame {
     private final SpellCheckPanel spellCheckPanel = new SpellCheckPanel();
     private final DPTablePanel dpTablePanel = new DPTablePanel();
     private final SpeedPanel speedPanel = new SpeedPanel();
+    private final AccuracyPanel accuracyPanel = new AccuracyPanel();
     private final AlgorithmBox algorithmBox = new AlgorithmBox();
     private final JComboBox<CandidateSearcher> searchBox = new JComboBox<>();
     private final JButton aboutButton = new JButton("About");
@@ -96,6 +99,7 @@ public final class MainFrame extends JFrame {
         tabs.addTab("Spell Check", spellCheckPanel);
         tabs.addTab("DP Table", dpTablePanel);
         tabs.addTab("Speed", speedPanel);
+        tabs.addTab("Accuracy", accuracyPanel);
 
         tabs.addChangeListener(e -> {
             if (tabs.getSelectedComponent() == speedPanel) {
@@ -210,8 +214,16 @@ public final class MainFrame extends JFrame {
         searchBox.addItem(trieSearcher);
         searchBox.setSelectedItem(trieSearcher); // TrieSearcher by default
 
-        checker = new SpellChecker(dictionary, selectedAlg, trieSearcher);
-        statusBar.setBusy(false, "Ready");
+        LearningModel learning;
+        String readyMessage = "Ready";
+        try {
+            learning = LearningModel.load();
+        } catch (UncheckedIOException e) {
+            learning = new LearningModel(); // start without old learning instead of staying disabled
+            readyMessage = "Ready (could not read data/learning.txt)";
+        }
+        checker = new SpellChecker(dictionary, selectedAlg, trieSearcher, learning);
+        statusBar.setBusy(false, readyMessage);
         statusBar.setWordCount(dictionary.size());
         algorithmBox.setEnabled(true);
         searchBox.setEnabled(true);

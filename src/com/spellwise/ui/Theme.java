@@ -18,7 +18,7 @@ final class Theme {
     static final Color ACCENT = new Color(0x2563EB);
     static final Color HEADER_BACKGROUND = new Color(0x1F2937);
     static final Color HEADER_SUBTLE_TEXT = new Color(0x9CA3AF);
-    static final Color MISSPELLED_BACKGROUND = new Color(0xFFD6D6); // light red
+    static final Color MISSPELLED_UNDERLINE = new Color(0xDC2626); // red wavy line under a misspelling
     static final Color SELECTED_WORD_BACKGROUND = new Color(0xBFD4FF); // light accent
     static final Color PATH_BACKGROUND = new Color(0xFFF176); // yellow: cells on the backtracking path
     static final Color CURRENT_CELL_BACKGROUND = new Color(0x60A5FA); // blue: the cell being filled now
