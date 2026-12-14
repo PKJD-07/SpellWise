@@ -12,7 +12,7 @@ import java.util.Objects;
 public class Suggestion implements Comparable<Suggestion> {
 
     private final String word;
-    private final int distance;
+    private final double distance;
     private final long frequency;
     private final double distancePart;
     private final double frequencyPart;
@@ -21,7 +21,7 @@ public class Suggestion implements Comparable<Suggestion> {
     private final double learnedBonus;
     private final double score;
 
-    public Suggestion(String word, int distance, long frequency, double distancePart, double frequencyPart,
+    public Suggestion(String word, double distance, long frequency, double distancePart, double frequencyPart,
                       double soundBonus, double firstLetterBonus, double learnedBonus) {
         this.word = Objects.requireNonNull(word, "word");
         this.distance = distance;
@@ -38,8 +38,15 @@ public class Suggestion implements Comparable<Suggestion> {
         return word;
     }
 
-    public int getDistance() {
+    /** Edit distance; a whole number except with the keyboard-aware algorithm (e.g. 0.5). */
+    public double getDistance() {
         return distance;
+    }
+
+    /** The distance for display: "1" for a whole number, "0.5" otherwise. */
+    public String distanceText() {
+        return distance == Math.rint(distance) ? String.valueOf((long) distance)
+                : String.format(Locale.ROOT, "%.1f", distance);
     }
 
     public long getFrequency() {
@@ -118,7 +125,7 @@ public class Suggestion implements Comparable<Suggestion> {
             return false;
         }
         Suggestion s = (Suggestion) other;
-        return distance == s.distance && frequency == s.frequency
+        return Double.compare(distance, s.distance) == 0 && frequency == s.frequency
                 && Double.compare(score, s.score) == 0 && word.equals(s.word);
     }
 
@@ -129,6 +136,6 @@ public class Suggestion implements Comparable<Suggestion> {
 
     @Override
     public String toString() {
-        return String.format("%s (distance %d, score %.2f)", word, distance, score);
+        return String.format(Locale.ROOT, "%s (distance %s, score %.2f)", word, distanceText(), score);
     }
 }

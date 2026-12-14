@@ -228,11 +228,13 @@ public class SpellChecker {
             String candidateWord = candidate.getWord();
             long frequency = dictionary.frequency(candidateWord);
             double popularity = logMax == 0 ? 0 : Math.log(frequency + 1.0) / logMax;
-            double distancePart = -DISTANCE_PENALTY * candidate.getDistance();
+            // whole number for most algorithms, 0.5 steps for the keyboard-aware one
+            double distance = algorithm.weightedDistance(lower, candidateWord);
+            double distancePart = -DISTANCE_PENALTY * distance;
             double frequencyPart = FREQUENCY_WEIGHT * popularity;
             boolean soundsAlike = smartRanking && !sound.isEmpty() && sound.equals(Soundex.encode(candidateWord));
             boolean sameFirstLetter = smartRanking && !candidateWord.isEmpty() && candidateWord.charAt(0) == lower.charAt(0);
-            found.add(new Suggestion(candidateWord, candidate.getDistance(), frequency, distancePart, frequencyPart,
+            found.add(new Suggestion(candidateWord, distance, frequency, distancePart, frequencyPart,
                     soundsAlike ? SOUND_BONUS : 0, sameFirstLetter ? FIRST_LETTER_BONUS : 0,
                     learning.count(lower, candidateWord) > 0 ? LEARNED_BONUS : 0));
         }

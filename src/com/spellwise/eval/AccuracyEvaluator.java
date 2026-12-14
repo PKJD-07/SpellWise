@@ -4,6 +4,7 @@ import com.spellwise.dictionary.DictionaryLoadException;
 import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.distance.DamerauLevenshteinDistance;
 import com.spellwise.distance.EditDistance;
+import com.spellwise.distance.KeyboardAwareDistance;
 import com.spellwise.distance.LevenshteinDistance;
 import com.spellwise.engine.AutoCorrectResult;
 import com.spellwise.engine.SpellChecker;
@@ -22,7 +23,7 @@ import java.util.Locale;
  * data/common_misspellings.txt it asks the SpellChecker for suggestions and checks
  * whether the correct word is first (top-1) or among the first three (top-3), and whether
  * autoCorrect, when it changes the word, changes it to the right one.
- * It does this for four configurations: Levenshtein and Damerau-Levenshtein, each with
+ * It does this for six configurations: Levenshtein, Damerau-Levenshtein and Keyboard-aware, each with
  * basic ranking (distance + frequency) and smart ranking (plus Soundex and first letter).
  * The checkers used here have no learned choices and no user words, so the numbers are repeatable.
  */
@@ -60,7 +61,7 @@ public final class AccuracyEvaluator {
         this.pairs = pairs;
     }
 
-    /** Loads the standard word list and the standard pairs file, then runs all four configurations. */
+    /** Loads the standard word list and the standard pairs file, then runs all six configurations. */
     public static List<AccuracyResult> runDefault() throws DictionaryLoadException, IOException {
         WordDictionary dictionary = WordDictionary.load(WordDictionary.DEFAULT_FILE); // no user words
         return new AccuracyEvaluator(dictionary, loadPairs(DEFAULT_FILE)).runAll();
@@ -85,7 +86,8 @@ public final class AccuracyEvaluator {
     /** Levenshtein basic, Levenshtein smart, Damerau basic, Damerau smart (in this order). */
     public List<AccuracyResult> runAll() {
         List<AccuracyResult> results = new ArrayList<>();
-        for (EditDistance algorithm : List.of(new LevenshteinDistance(), new DamerauLevenshteinDistance())) {
+        for (EditDistance algorithm : List.of(new LevenshteinDistance(), new DamerauLevenshteinDistance(),
+                new KeyboardAwareDistance())) {
             SpellChecker checker = new SpellChecker(dictionary, algorithm);
             warmUp(checker);
             results.add(evaluate(checker, algorithm.name(), false));

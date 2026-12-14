@@ -39,8 +39,8 @@ final class ListRenderers {
                                                       boolean isSelected, boolean cellHasFocus) {
             super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
             Suggestion suggestion = (Suggestion) value;
-            setText(String.format(Locale.ROOT, "<html>%s   (distance %d, score %.2f)<br><small>%s</small></html>",
-                    suggestion.getWord(), suggestion.getDistance(), suggestion.getScore(), suggestion.explain()));
+            setText(String.format(Locale.ROOT, "<html>%s   (distance %s, score %.2f)<br><small>%s</small></html>",
+                    suggestion.getWord(), suggestion.distanceText(), suggestion.getScore(), suggestion.explain()));
             setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
             return this;
         }

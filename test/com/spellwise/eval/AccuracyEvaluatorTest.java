@@ -17,7 +17,7 @@ class AccuracyEvaluatorTest {
     @Test
     void damerauWithSmartRankingFindsTheRightWordFirstAtLeast80Percent() throws Exception {
         List<AccuracyResult> results = AccuracyEvaluator.runDefault();
-        assertEquals(4, results.size());
+        assertEquals(6, results.size());
 
         AccuracyResult damerauSmart = results.get(3);
         assertEquals("Damerau-Levenshtein + smart", damerauSmart.getName());
@@ -36,7 +36,7 @@ class AccuracyEvaluatorTest {
 
         List<AccuracyResult> results = new AccuracyEvaluator(WordDictionary.load(words), pairs).runAll();
 
-        assertEquals(4, results.size());
+        assertEquals(6, results.size());
         for (AccuracyResult r : results) {
             assertEquals(3, r.getWords());
             assertTrue(r.getTop3Percent() >= r.getTop1Percent());
@@ -53,7 +53,7 @@ class AccuracyEvaluatorTest {
 
         List<AccuracyResult> results = new AccuracyEvaluator(WordDictionary.load(words), List.of()).runAll();
 
-        assertEquals(4, results.size());
+        assertEquals(6, results.size());
         assertEquals(0.0, results.get(0).getTop1Percent(), 0.001);
         assertEquals(0.0, results.get(0).getAutoRightPercent(), 0.001);
     }

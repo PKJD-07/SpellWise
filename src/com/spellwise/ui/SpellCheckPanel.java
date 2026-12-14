@@ -16,12 +16,16 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.JButton;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
@@ -32,6 +36,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.undo.CompoundEdit;
 import javax.swing.undo.UndoManager;
 
@@ -54,6 +59,8 @@ final class SpellCheckPanel extends JPanel {
     private final JTextArea textArea = new JTextArea(SAMPLE_TEXT, 10, 40);
     private final MisspellingHighlighter highlighter = new MisspellingHighlighter(textArea);
     private final JButton checkButton = Theme.primaryButton("Check");
+    private final JButton openButton = new JButton("Open...");
+    private final JButton saveButton = new JButton("Save...");
     private final JButton clearButton = new JButton("Clear");
     private final JButton sampleButton = new JButton("Load sample");
     private final JButton showTableButton = new JButton("Show DP table");
@@ -157,10 +164,15 @@ final class SpellCheckPanel extends JPanel {
         showTableButton.setToolTipText("Select a misspelling first, then see how its edit distance is calculated");
         showTableButton.setEnabled(false);
         autoCorrectButton.setToolTipText("Fix every misspelling that has one clearly best suggestion");
-        Theme.matchSizes(checkButton, clearButton, sampleButton, showTableButton, autoCorrectButton);
+        openButton.setToolTipText("Load a text file (UTF-8) into the text box");
+        saveButton.setToolTipText("Save the text to a file (UTF-8)");
+        Theme.matchSizes(checkButton, openButton, saveButton, clearButton, sampleButton, showTableButton,
+                autoCorrectButton);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         buttons.add(checkButton);
+        buttons.add(openButton);
+        buttons.add(saveButton);
         buttons.add(clearButton);
         buttons.add(sampleButton);
         buttons.add(showTableButton);
@@ -183,6 +195,8 @@ final class SpellCheckPanel extends JPanel {
                 checkButton.setText("Stopping...");
             }
         });
+        openButton.addActionListener(e -> openFile());
+        saveButton.addActionListener(e -> saveFile());
         clearButton.addActionListener(e -> {
             asOneUndoStep(() -> textArea.setText(""));
             textArea.requestFocusInWindow();
@@ -233,6 +247,52 @@ final class SpellCheckPanel extends JPanel {
         } else {
             autoCheckTimer.stop();
         }
+    }
+
+    // ---------- open / save ----------
+
+    /** Asks for a text file and puts its content into the text box (cut to the length limit). */
+    private void openFile() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setFileFilter(new FileNameExtensionFilter("Text files (*.txt)", "txt"));
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path file = chooser.getSelectedFile().toPath();
+        try {
+            String text = TextFiles.read(file, MAX_TEXT_LENGTH + 1); // one extra character shows it was cut
+            asOneUndoStep(() -> textArea.setText(text));
+            textArea.setCaretPosition(0);
+        } catch (IOException | RuntimeException error) {
+            showFileError("open", file, error);
+        }
+    }
+
+    /** Asks where to save and writes the text there; asks before replacing an existing file. */
+    private void saveFile() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setFileFilter(new FileNameExtensionFilter("Text files (*.txt)", "txt"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path file = chooser.getSelectedFile().toPath();
+        if (Files.exists(file) && JOptionPane.showConfirmDialog(this,
+                file.getFileName() + " already exists. Replace it?", "Save",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            TextFiles.write(file, textArea.getText());
+            statsLabel.setText("Saved " + file.getFileName());
+        } catch (IOException | RuntimeException error) {
+            showFileError("save", file, error);
+        }
+    }
+
+    private void showFileError(String action, Path file, Exception error) {
+        String reason = error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName();
+        JOptionPane.showMessageDialog(this, "Could not " + action + " " + file.getFileName() + ":\n" + reason,
+                "File error", JOptionPane.ERROR_MESSAGE);
     }
 
     // ---------- undo / redo ----------
@@ -605,6 +665,7 @@ final class SpellCheckPanel extends JPanel {
         checkButton.setText(busy ? "Cancel" : "Check");
         checkButton.setEnabled(checker != null && !autoBusy);
         sampleButton.setEnabled(checker != null && !busy && !autoBusy);
+        openButton.setEnabled(!busy && !autoBusy); // do not change the text under a running check
         autoCorrectButton.setEnabled(checker != null && !busy && !autoBusy);
     }
 }

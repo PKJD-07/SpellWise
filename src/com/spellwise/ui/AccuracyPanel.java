@@ -26,7 +26,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 /**
- * The "Accuracy" tab: the Run button checks every pair in data/common_misspellings.txt with four
+ * The "Accuracy" tab: the Run button checks every pair in data/common_misspellings.txt with six
  * configurations (Levenshtein / Damerau-Levenshtein, basic / smart ranking) on a background thread,
  * then shows a results table and a Java 2D bar chart of the top-1 accuracy.
  */
@@ -75,7 +75,7 @@ final class AccuracyPanel extends JPanel {
         table.getColumnModel().getColumn(0).setPreferredWidth(220);
 
         JScrollPane tableScroll = new JScrollPane(table);
-        tableScroll.setPreferredSize(new Dimension(600, 205)); // header + 4 rows without a scrollbar
+        tableScroll.setPreferredSize(new Dimension(600, 261)); // header + 6 rows without a scrollbar
         tableScroll.setBorder(Theme.section("Results"));
 
         JPanel chartBox = new JPanel(new BorderLayout());
@@ -137,7 +137,8 @@ final class AccuracyPanel extends JPanel {
     /** Custom Java 2D bar chart: one bar per configuration, height = top-1 accuracy (0 to 100 %). */
     private static final class BarChartPanel extends JPanel {
 
-        private static final Color[] COLORS = {new Color(0x9CA3AF), new Color(0x6B7280), new Color(0x60A5FA), Theme.ACCENT};
+        private static final Color[] COLORS = {new Color(0x9CA3AF), new Color(0x6B7280), new Color(0x60A5FA), Theme.ACCENT,
+            new Color(0xFBBF24), new Color(0xD97706)};
 
         private List<AccuracyResult> data = Collections.emptyList();
 

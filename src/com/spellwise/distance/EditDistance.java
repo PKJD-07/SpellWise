@@ -12,6 +12,14 @@ public interface EditDistance {
     /** Minimum number of edits needed to turn source into target. */
     int distance(String source, String target);
 
+    /**
+     * Distance with fractional costs (used for ranking). Most algorithms have only whole-number
+     * costs, so by default this is just distance(); KeyboardAwareDistance overrides it.
+     */
+    default double weightedDistance(String source, String target) {
+        return distance(source, target);
+    }
+
     /** Same distance, but also returns the full DP table and the edit steps (for visualising). */
     DistanceMatrix computeMatrix(String source, String target);
 }
