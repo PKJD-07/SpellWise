@@ -31,7 +31,7 @@ import javax.swing.SwingWorker;
 
 /**
  * The application window: a dark header with the Search and Algorithm dropdowns,
- * tabs in the middle (Spell Check, DP Table, Speed) and a status bar at the bottom.
+ * tabs in the middle (Spell Check, DP Table, Speed, Accuracy) and a status bar at the bottom.
  * It loads the dictionary and builds the Trie index in the background.
  */
 public final class MainFrame extends JFrame {
@@ -40,6 +40,7 @@ public final class MainFrame extends JFrame {
     private final SpellCheckPanel spellCheckPanel = new SpellCheckPanel();
     private final DPTablePanel dpTablePanel = new DPTablePanel();
     private final SpeedPanel speedPanel = new SpeedPanel();
+    private final AccuracyPanel accuracyPanel = new AccuracyPanel();
     private final AlgorithmBox algorithmBox = new AlgorithmBox();
     private final JComboBox<CandidateSearcher> searchBox = new JComboBox<>();
     private final JButton aboutButton = new JButton("About");
@@ -98,6 +99,7 @@ public final class MainFrame extends JFrame {
         tabs.addTab("Spell Check", spellCheckPanel);
         tabs.addTab("DP Table", dpTablePanel);
         tabs.addTab("Speed", speedPanel);
+        tabs.addTab("Accuracy", accuracyPanel);
 
         tabs.addChangeListener(e -> {
             if (tabs.getSelectedComponent() == speedPanel) {

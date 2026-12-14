@@ -43,6 +43,7 @@ public class SpellChecker {
     private final Map<String, List<Suggestion>> cache = new HashMap<>();
     private EditDistance algorithm;
     private CandidateSearcher searcher;
+    private boolean smartRanking = true; // false = rank by distance and frequency only
 
     public SpellChecker(WordDictionary dictionary) {
         this(dictionary, new DamerauLevenshteinDistance());
@@ -106,6 +107,19 @@ public class SpellChecker {
         this.searcher = Objects.requireNonNull(searcher, "searcher");
         this.searcher.setAlgorithm(this.algorithm);
         cache.clear();
+    }
+
+    /**
+     * Smart ranking (the default) adds the Soundex and first-letter bonuses to the score; basic ranking
+     * uses only distance and frequency. Used by the accuracy evaluation to compare the two.
+     */
+    public void setSmartRanking(boolean smartRanking) {
+        this.smartRanking = smartRanking;
+        cache.clear();
+    }
+
+    public boolean isSmartRanking() {
+        return smartRanking;
     }
 
     /** Switches the edit-distance algorithm. Old suggestions were made with the old one, so the cache is emptied. */
@@ -216,8 +230,8 @@ public class SpellChecker {
             double popularity = logMax == 0 ? 0 : Math.log(frequency + 1.0) / logMax;
             double distancePart = -DISTANCE_PENALTY * candidate.getDistance();
             double frequencyPart = FREQUENCY_WEIGHT * popularity;
-            boolean soundsAlike = !sound.isEmpty() && sound.equals(Soundex.encode(candidateWord));
-            boolean sameFirstLetter = !candidateWord.isEmpty() && candidateWord.charAt(0) == lower.charAt(0);
+            boolean soundsAlike = smartRanking && !sound.isEmpty() && sound.equals(Soundex.encode(candidateWord));
+            boolean sameFirstLetter = smartRanking && !candidateWord.isEmpty() && candidateWord.charAt(0) == lower.charAt(0);
             found.add(new Suggestion(candidateWord, candidate.getDistance(), frequency, distancePart, frequencyPart,
                     soundsAlike ? SOUND_BONUS : 0, sameFirstLetter ? FIRST_LETTER_BONUS : 0,
                     learning.count(lower, candidateWord) > 0 ? LEARNED_BONUS : 0));
