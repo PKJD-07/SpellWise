@@ -6,6 +6,7 @@ import java.awt.Font;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
 import javax.swing.UIManager;
 import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.border.Border;
@@ -76,6 +77,12 @@ final class Theme {
         pane.getHorizontalScrollBar().setUnitIncrement(16);
         pane.setBorder(BorderFactory.createLineBorder(LINE));
         return pane;
+    }
+
+    /** Gives the main tab pane flat tabs (see ModernTabbedPaneUI) in the normal 14 pt font. */
+    static void styleTabs(JTabbedPane tabs) {
+        tabs.setUI(new ModernTabbedPaneUI());
+        tabs.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
     }
 
     /** Gives all the buttons one size (the widest width, a fixed height), so a row of buttons looks tidy. */
