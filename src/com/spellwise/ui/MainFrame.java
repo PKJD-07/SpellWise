@@ -95,7 +95,7 @@ public final class MainFrame extends JFrame {
         configureSearchBox();
 
         JTabbedPane tabs = new JTabbedPane();
-        tabs.setFont(tabs.getFont().deriveFont(Font.BOLD, 14f));
+        Theme.styleTabs(tabs);
         tabs.addTab("Spell Check", spellCheckPanel);
         tabs.addTab("DP Table", dpTablePanel);
         tabs.addTab("Speed", speedPanel);

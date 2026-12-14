@@ -98,7 +98,7 @@ final class SpeedPanel extends JPanel {
             table.getColumnModel().getColumn(c).setCellRenderer(rightAlign);
         }
 
-        JScrollPane tableScroll = new JScrollPane(table);
+        JScrollPane tableScroll = Theme.styleScrollPane(new JScrollPane(table));
         tableScroll.setPreferredSize(new Dimension(600, 155));
         tableScroll.setBorder(Theme.section("100-Misspelling Benchmark Results"));
 

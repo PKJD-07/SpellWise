@@ -74,7 +74,7 @@ final class AccuracyPanel extends JPanel {
         }
         table.getColumnModel().getColumn(0).setPreferredWidth(220);
 
-        JScrollPane tableScroll = new JScrollPane(table);
+        JScrollPane tableScroll = Theme.styleScrollPane(new JScrollPane(table));
         tableScroll.setPreferredSize(new Dimension(600, 261)); // header + 6 rows without a scrollbar
         tableScroll.setBorder(Theme.section("Results"));
 

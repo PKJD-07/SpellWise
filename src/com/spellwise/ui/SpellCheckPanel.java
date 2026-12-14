@@ -180,7 +180,7 @@ final class SpellCheckPanel extends JPanel {
 
         JPanel side = new JPanel(new BorderLayout(0, 8));
         side.setBorder(Theme.section("Your text"));
-        side.add(new JScrollPane(textArea), BorderLayout.CENTER);
+        side.add(Theme.styleScrollPane(new JScrollPane(textArea)), BorderLayout.CENTER);
         side.add(buttons, BorderLayout.SOUTH);
         return side;
     }
@@ -569,7 +569,7 @@ final class SpellCheckPanel extends JPanel {
         JTextArea summary = new JTextArea(autoCorrectSummary(result), 10, 36);
         summary.setEditable(false);
         summary.setFont(Theme.TEXT_FONT);
-        JOptionPane.showMessageDialog(this, new JScrollPane(summary), "Auto-correct", JOptionPane.INFORMATION_MESSAGE);
+        JOptionPane.showMessageDialog(this, Theme.styleScrollPane(new JScrollPane(summary)), "Auto-correct", JOptionPane.INFORMATION_MESSAGE);
     }
 
     /** "Changed 3 words:" + one line per change, then how many words were skipped. */

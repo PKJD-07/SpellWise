@@ -52,13 +52,13 @@ final class ResultsPanel extends JPanel {
 
         JPanel misspellings = new JPanel(new BorderLayout());
         misspellings.setBorder(Theme.section("Misspellings"));
-        misspellings.add(new JScrollPane(misspellingList), BorderLayout.CENTER);
+        misspellings.add(Theme.styleScrollPane(new JScrollPane(misspellingList)), BorderLayout.CENTER);
 
         JLabel hint = new JLabel(REPLACE_HINT);
         hint.setForeground(Theme.MUTED_TEXT);
         JPanel suggestions = new JPanel(new BorderLayout(0, 6));
         suggestions.setBorder(Theme.section("Suggestions"));
-        suggestions.add(new JScrollPane(suggestionList), BorderLayout.CENTER);
+        suggestions.add(Theme.styleScrollPane(new JScrollPane(suggestionList)), BorderLayout.CENTER);
 
         addWordButton.setToolTipText("Teach SpellWise this word, so it is no longer reported as a misspelling");
         addWordButton.setEnabled(false);
