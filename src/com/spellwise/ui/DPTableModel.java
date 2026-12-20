@@ -15,6 +15,8 @@ import javax.swing.table.AbstractTableModel;
  */
 final class DPTableModel extends AbstractTableModel {
 
+    static final String EMPTY_PREFIX = "ε"; // ε, the empty prefix
+
     private final DistanceMatrix matrix;
     private int filledCount;
     private List<int[]> readCells = new ArrayList<>(); // cells the current cell reads from
@@ -30,9 +32,9 @@ final class DPTableModel extends AbstractTableModel {
         return matrix;
     }
 
-    /** The letter shown at the left of a row: empty for the first row, then the misspelled word's letters. */
+    /** The letter shown at the left of a row: ε (empty prefix) for the first row, then the misspelled word's letters. */
     String getRowLabel(int row) {
-        return row == 0 ? "" : String.valueOf(matrix.getSource().charAt(row - 1));
+        return row == 0 ? EMPTY_PREFIX : String.valueOf(matrix.getSource().charAt(row - 1));
     }
 
     // ---------- animation state ----------
@@ -139,10 +141,10 @@ final class DPTableModel extends AbstractTableModel {
         return matrix.getTarget().length() + 1;
     }
 
-    /** Empty for the first column, then the letters of the correct word. */
+    /** ε (empty prefix) for the first column, then the letters of the correct word. */
     @Override
     public String getColumnName(int column) {
-        return column == 0 ? "" : String.valueOf(matrix.getTarget().charAt(column - 1));
+        return column == 0 ? EMPTY_PREFIX : String.valueOf(matrix.getTarget().charAt(column - 1));
     }
 
     @Override

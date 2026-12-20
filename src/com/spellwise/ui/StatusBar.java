@@ -18,10 +18,12 @@ final class StatusBar extends JPanel {
     private final JProgressBar spinner = new JProgressBar();
     private final JLabel info = new JLabel();
     private String wordCount = "loading...";
+    private String bigramCount = "loading...";
     private String algorithm = "";
 
     StatusBar() {
         super(new BorderLayout(12, 0));
+        setBackground(Theme.SURFACE);
         setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.LINE),
                 BorderFactory.createEmptyBorder(6, Theme.PADDING, 6, Theme.PADDING)));
@@ -52,12 +54,18 @@ final class StatusBar extends JPanel {
         refreshInfo();
     }
 
+    /** How many word pairs the context check knows; a negative number means the pair file could not be loaded. */
+    void setBigramCount(int pairs) {
+        bigramCount = pairs < 0 ? "not loaded" : String.format("%,d", pairs);
+        refreshInfo();
+    }
+
     void setAlgorithm(String name) {
         algorithm = name;
         refreshInfo();
     }
 
     private void refreshInfo() {
-        info.setText("Dictionary: " + wordCount + "   |   Algorithm: " + algorithm);
+        info.setText("Dictionary: " + wordCount + "   |   Bigrams: " + bigramCount + "   |   Algorithm: " + algorithm);
     }
 }

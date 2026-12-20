@@ -1,5 +1,6 @@
 package com.spellwise;
 
+import com.spellwise.context.BigramBuilder;
 import com.spellwise.dictionary.DictionaryLoadException;
 import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.engine.Misspelling;
@@ -17,7 +18,7 @@ import java.util.stream.Collectors;
 
 /**
  * Program entry point. With --cli it runs a console spell checker, with --eval it prints the
- * accuracy table; without either it opens the Swing window.
+ * accuracy table, with --build-bigrams it builds data/bigrams.txt; otherwise it opens the Swing window.
  */
 public class Main {
 
@@ -26,6 +27,8 @@ public class Main {
             runConsole();
         } else if (args.length > 0 && args[0].equals("--eval")) {
             runEvaluation();
+        } else if (args.length > 0 && args[0].equals("--build-bigrams")) {
+            BigramBuilder.run();
         } else {
             System.out.println("SpellWise starting");
             if (GraphicsEnvironment.isHeadless()) {
@@ -44,6 +47,11 @@ public class Main {
         } catch (DictionaryLoadException | IOException e) {
             System.err.println("Cannot run the evaluation: " + e.getMessage());
             System.exit(1);
+        }
+        try {
+            System.out.println(AccuracyEvaluator.runContextDefault().summary());
+        } catch (DictionaryLoadException | IOException e) {
+            System.err.println("Cannot run the context evaluation: " + e.getMessage());
         }
     }
 

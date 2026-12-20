@@ -1,5 +1,8 @@
 package com.spellwise.engine;
 
+import com.spellwise.context.BigramModel;
+import com.spellwise.context.ContextChecker;
+import com.spellwise.context.ContextError;
 import com.spellwise.dictionary.DictionaryListener;
 import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.distance.DamerauLevenshteinDistance;
@@ -33,6 +36,8 @@ public class SpellChecker {
     private static final double LEARNED_BONUS = 6.0; // the user chose this suggestion for this word before
     /** autoCorrect only changes a word if the best suggestion beats the second by this much. */
     private static final double AUTO_CORRECT_MARGIN = 1.0;
+    /** How much the context counts: bonus = 0.5 * ln(likelihood between the neighbours) above the least likely suggestion. */
+    private static final double CONTEXT_WEIGHT = 0.5;
 
     private final WordDictionary dictionary;
     private final Tokenizer tokenizer = new Tokenizer();
@@ -44,6 +49,9 @@ public class SpellChecker {
     private EditDistance algorithm;
     private CandidateSearcher searcher;
     private boolean smartRanking = true; // false = rank by distance and frequency only
+    private BigramModel bigrams;          // null = no context information available
+    private ContextChecker contextChecker;
+    private volatile boolean contextEnabled = true; // read by the check thread, set by the checkbox
 
     public SpellChecker(WordDictionary dictionary) {
         this(dictionary, new DamerauLevenshteinDistance());
@@ -167,12 +175,94 @@ public class SpellChecker {
         return result;
     }
 
-    /** Finds every misspelled word in the text, each with its suggestions. */
+    /** Gives the checker the word-pair counts it needs for context (null removes them). */
+    public void setBigramModel(BigramModel model) {
+        this.bigrams = model;
+        this.contextChecker = model == null ? null : new ContextChecker(model);
+    }
+
+    public boolean hasContextModel() {
+        return bigrams != null;
+    }
+
+    /** Context on (the default) or off. Off means suggestions are ranked as before and real-word errors are not looked for. */
+    public void setContextEnabled(boolean enabled) {
+        this.contextEnabled = enabled;
+    }
+
+    public boolean isContextEnabled() {
+        return contextEnabled;
+    }
+
+    private boolean usesContext() {
+        return contextEnabled && bigrams != null;
+    }
+
+    /**
+     * Like suggest(word), but suggestions that fit between the previous and the next word rank higher:
+     * context bonus = 0.5 x ln(P(suggestion | prev) x P(next | suggestion)), measured above the least likely
+     * suggestion so the bonus is never negative. prev is "&lt;s&gt;" or null at the start of a sentence, next is null at its end.
+     */
+    public List<Suggestion> suggest(String word, String prev, String next) {
+        List<Suggestion> base = suggest(word);
+        if (!usesContext() || base.size() < 2) {
+            return base;
+        }
+        double[] logLikelihood = new double[base.size()];
+        double lowest = Double.MAX_VALUE;
+        for (int i = 0; i < base.size(); i++) {
+            String candidate = base.get(i).getWord();
+            double p = bigrams.probability(prev, candidate);
+            if (next != null) {
+                p *= bigrams.probabilityNext(candidate, next);
+            }
+            logLikelihood[i] = Math.log(p);
+            lowest = Math.min(lowest, logLikelihood[i]);
+        }
+        List<Suggestion> ranked = new ArrayList<>(base.size());
+        for (int i = 0; i < base.size(); i++) {
+            ranked.add(base.get(i).withContextBonus(CONTEXT_WEIGHT * (logLikelihood[i] - lowest)));
+        }
+        Collections.sort(ranked);
+        return Collections.unmodifiableList(ranked);
+    }
+
+    /** Suggestions for the token at this position, ranked with the words around it in the same sentence. */
+    public List<Suggestion> suggestInContext(String text, List<Token> tokens, int index) {
+        String word = tokens.get(index).getWord();
+        if (!usesContext()) {
+            return suggest(word);
+        }
+        return suggest(word, ContextChecker.previousWord(text, tokens, index), ContextChecker.nextWord(text, tokens, index));
+    }
+
+    /** Correctly spelled but probably wrong words (their / there ...). Empty when context is off. */
+    public List<ContextError> checkContext(String text, List<Token> tokens) {
+        if (!usesContext()) {
+            return Collections.emptyList();
+        }
+        List<ContextError> errors = new ArrayList<>();
+        for (ContextError error : contextChecker.check(text, tokens)) {
+            if (!ignored.contains(error.getToken().getWord().toLowerCase(Locale.ROOT))) {
+                errors.add(error);
+            }
+        }
+        return errors;
+    }
+
+    /** Same, for a plain text. */
+    public List<ContextError> checkContext(String text) {
+        return checkContext(text, tokenizer.tokenize(text));
+    }
+
+    /** Finds every misspelled word in the text, each with its suggestions (ranked with context if it is on). */
     public List<Misspelling> check(String text) {
         List<Misspelling> result = new ArrayList<>();
-        for (Token token : tokenizer.tokenize(text)) {
+        List<Token> tokens = tokenizer.tokenize(text);
+        for (int i = 0; i < tokens.size(); i++) {
+            Token token = tokens.get(i);
             if (!isCorrect(token.getWord())) {
-                result.add(new Misspelling(token, suggest(token.getWord())));
+                result.add(new Misspelling(token, suggestInContext(text, tokens, i)));
             }
         }
         return result;

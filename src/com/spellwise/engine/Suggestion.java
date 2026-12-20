@@ -5,8 +5,8 @@ import java.util.Objects;
 
 /**
  * One possible correction: the word, how many edits away it is, how common it is,
- * and the score that ranks it. The score is the sum of five parts (distance, frequency,
- * sound, first letter, learned) which are all kept, so explain() can show why it ranks here.
+ * and the score that ranks it. The score is the sum of six parts (distance, frequency,
+ * sound, first letter, learned, context) which are all kept, so explain() can show why it ranks here.
  * Sorting a list of Suggestions puts the best score first.
  */
 public class Suggestion implements Comparable<Suggestion> {
@@ -19,10 +19,17 @@ public class Suggestion implements Comparable<Suggestion> {
     private final double soundBonus;
     private final double firstLetterBonus;
     private final double learnedBonus;
+    private final double contextBonus;
     private final double score;
 
     public Suggestion(String word, double distance, long frequency, double distancePart, double frequencyPart,
                       double soundBonus, double firstLetterBonus, double learnedBonus) {
+        this(word, distance, frequency, distancePart, frequencyPart, soundBonus, firstLetterBonus, learnedBonus, 0.0);
+    }
+
+    /** Same, plus the bonus for how well the word fits between its neighbours (0 when context is not used). */
+    public Suggestion(String word, double distance, long frequency, double distancePart, double frequencyPart,
+                      double soundBonus, double firstLetterBonus, double learnedBonus, double contextBonus) {
         this.word = Objects.requireNonNull(word, "word");
         this.distance = distance;
         this.frequency = frequency;
@@ -31,7 +38,8 @@ public class Suggestion implements Comparable<Suggestion> {
         this.soundBonus = soundBonus;
         this.firstLetterBonus = firstLetterBonus;
         this.learnedBonus = learnedBonus;
-        this.score = distancePart + frequencyPart + soundBonus + firstLetterBonus + learnedBonus;
+        this.contextBonus = contextBonus;
+        this.score = distancePart + frequencyPart + soundBonus + firstLetterBonus + learnedBonus + contextBonus;
     }
 
     public String getWord() {
@@ -77,6 +85,10 @@ public class Suggestion implements Comparable<Suggestion> {
         return learnedBonus;
     }
 
+    public double getContextBonus() {
+        return contextBonus;
+    }
+
     /**
      * The score broken into its parts, e.g.
      * "distance -3.0, frequency +5.0, sounds alike +0.3, same first letter +0.4".
@@ -95,6 +107,9 @@ public class Suggestion implements Comparable<Suggestion> {
         if (learnedBonus != 0) {
             text.append(", ").append(part("learned", learnedBonus));
         }
+        if (contextBonus != 0) {
+            text.append(", ").append(part("context", contextBonus));
+        }
         return text.toString();
     }
 
@@ -106,7 +121,13 @@ public class Suggestion implements Comparable<Suggestion> {
     /** Same suggestion with a different spelling of the word (used to copy the user's capitalisation). */
     public Suggestion withWord(String newWord) {
         return new Suggestion(newWord, distance, frequency, distancePart, frequencyPart,
-                soundBonus, firstLetterBonus, learnedBonus);
+                soundBonus, firstLetterBonus, learnedBonus, contextBonus);
+    }
+
+    /** Same suggestion with a context bonus (how well it fits between the neighbouring words). */
+    public Suggestion withContextBonus(double bonus) {
+        return new Suggestion(word, distance, frequency, distancePart, frequencyPart,
+                soundBonus, firstLetterBonus, learnedBonus, bonus);
     }
 
     /** Higher score first; equal scores are ordered alphabetically so results are stable. */

@@ -15,5 +15,14 @@ data/en_words.txt
     - removed single letters other than "a" and "i";
     - converted from JSON to a plain "word frequency" text file sorted by frequency.
 
+data/bigrams.txt
+  Word-pair counts built by com.spellwise.context.BigramBuilder from public-domain books
+  from Project Gutenberg (https://www.gutenberg.org): Pride and Prejudice, Alice's Adventures
+  in Wonderland, The Adventures of Sherlock Holmes, Frankenstein, Dracula, Moby Dick,
+  A Tale of Two Cities, Great Expectations, Jane Eyre and The Adventures of Tom Sawyer, plus 36 more
+  novels and stories (for example The Great Gatsby, Little Women, Wuthering Heights, Emma,
+  Oliver Twist, Treasure Island, Huckleberry Finn and The Call of the Wild).
+  The books themselves are not included in the repository (data/corpus/ is git-ignored).
+
 data/common_misspellings.txt and data/sample_text.txt
   Written by the SpellWise team for this project.

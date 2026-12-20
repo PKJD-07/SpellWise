@@ -86,11 +86,9 @@ final class SpeedPanel extends JPanel {
 
     private JPanel buildContent() {
         JTable table = new JTable(tableModel);
-        table.setRowHeight(28);
+        Theme.styleTable(table);
         table.setFocusable(false);
         table.setRowSelectionAllowed(false);
-        table.setGridColor(Theme.LINE);
-        table.getTableHeader().setReorderingAllowed(false);
 
         DefaultTableCellRenderer rightAlign = new DefaultTableCellRenderer();
         rightAlign.setHorizontalAlignment(SwingConstants.RIGHT);
@@ -99,11 +97,11 @@ final class SpeedPanel extends JPanel {
         }
 
         JScrollPane tableScroll = Theme.styleScrollPane(new JScrollPane(table));
-        tableScroll.setPreferredSize(new Dimension(600, 155));
+        tableScroll.setPreferredSize(new Dimension(600, 180));
         tableScroll.setBorder(Theme.section("100-Misspelling Benchmark Results"));
 
         JPanel charts = new JPanel(new GridLayout(1, 2, Theme.PADDING, 0));
-        charts.setBorder(Theme.section("Java 2D Comparison Charts"));
+        charts.setBorder(Theme.section("Comparison"));
         charts.add(timeChart);
         charts.add(cellsChart);
 
@@ -171,8 +169,9 @@ final class SpeedPanel extends JPanel {
     /** Custom Java 2D vertical bar chart drawing one bar per search method. */
     private static final class BarChartPanel extends JPanel {
 
-        private static final Color BRUTE_COLOR = new Color(0xDC2626);
-        private static final Color BK_COLOR = new Color(0xD97706);
+        // neutral greys for the slower methods, the accent blue for Trie, so the winner stands out
+        private static final Color BRUTE_COLOR = Theme.CHART_GREY;
+        private static final Color BK_COLOR = Theme.CHART_DARK_GREY;
         private static final Color TRIE_COLOR = Theme.ACCENT;
 
         private final String chartTitle;
@@ -182,7 +181,7 @@ final class SpeedPanel extends JPanel {
         private BarChartPanel(String chartTitle, boolean showTime) {
             this.chartTitle = chartTitle;
             this.showTime = showTime;
-            setBackground(Color.WHITE);
+            setBackground(Theme.SURFACE);
             setPreferredSize(new Dimension(360, 280));
         }
 
@@ -200,7 +199,7 @@ final class SpeedPanel extends JPanel {
                 int width = getWidth();
                 int height = getHeight();
 
-                g2.setColor(Theme.HEADER_BACKGROUND);
+                g2.setColor(Theme.TEXT);
                 g2.setFont(Theme.TEXT_FONT.deriveFont(Font.BOLD, 14f));
                 FontMetrics titleMetrics = g2.getFontMetrics();
                 g2.drawString(chartTitle, (width - titleMetrics.stringWidth(chartTitle)) / 2, 24);
@@ -256,7 +255,7 @@ final class SpeedPanel extends JPanel {
                     String valueText = showTime
                             ? String.format("%.3f ms", val)
                             : String.format("%,d", Math.round(val));
-                    g2.setColor(Theme.HEADER_BACKGROUND);
+                    g2.setColor(Theme.TEXT);
                     g2.setFont(Theme.TEXT_FONT.deriveFont(Font.BOLD, 12f));
                     int valW = g2.getFontMetrics().stringWidth(valueText);
                     g2.drawString(valueText, barX + (barWidth - valW) / 2, barY - 6);

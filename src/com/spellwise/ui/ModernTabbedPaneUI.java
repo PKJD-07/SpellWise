@@ -20,10 +20,10 @@ import javax.swing.plaf.basic.BasicTabbedPaneUI;
  */
 final class ModernTabbedPaneUI extends BasicTabbedPaneUI {
 
-    private static final Color TEXT = new Color(0x667085);
-    private static final Color TEXT_ACTIVE = new Color(0x1C2333); // selected or hovered
-    private static final Color HOVER_BACKGROUND = new Color(0xEEF1F7);
-    private static final Color ROW_LINE = new Color(0xDDE1EA);
+    private static final Color TEXT = Theme.MUTED_TEXT;
+    private static final Color TEXT_ACTIVE = Theme.TEXT; // selected or hovered
+    private static final Color HOVER_BACKGROUND = Theme.HOVER;
+    private static final Color ROW_LINE = Theme.LINE;
     private static final int UNDERLINE = 3;
 
     private int hoverTab = -1;

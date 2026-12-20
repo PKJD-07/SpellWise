@@ -9,7 +9,7 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComboBox;
 import javax.swing.JList;
 
-/** The dropdown for choosing Levenshtein or Damerau-Levenshtein; used by the header and the DP Table tab. */
+/** The dropdown in the window header for choosing Levenshtein, Damerau-Levenshtein or Keyboard-aware. */
 final class AlgorithmBox extends JComboBox<EditDistance> {
 
     AlgorithmBox() {
@@ -31,15 +31,5 @@ final class AlgorithmBox extends JComboBox<EditDistance> {
 
     EditDistance selected() {
         return (EditDistance) getSelectedItem();
-    }
-
-    /** Picks the entry with this name (e.g. "Levenshtein"); does nothing if there is none. */
-    void select(String name) {
-        for (int i = 0; i < getItemCount(); i++) {
-            if (getItemAt(i).name().equals(name)) {
-                setSelectedIndex(i);
-                return;
-            }
-        }
     }
 }

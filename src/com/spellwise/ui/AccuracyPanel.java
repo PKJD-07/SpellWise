@@ -1,5 +1,6 @@
 package com.spellwise.ui;
 
+import com.spellwise.dictionary.DictionaryLoadException;
 import com.spellwise.eval.AccuracyEvaluator;
 import com.spellwise.eval.AccuracyResult;
 import java.awt.BorderLayout;
@@ -11,6 +12,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -42,6 +44,7 @@ final class AccuracyPanel extends JPanel {
         }
     };
     private final BarChartPanel chart = new BarChartPanel();
+    private final JLabel contextLabel = new JLabel(" "); // "Context check: found 28 of 41 ..."
 
     AccuracyPanel() {
         super(new BorderLayout(0, Theme.PADDING));
@@ -62,11 +65,9 @@ final class AccuracyPanel extends JPanel {
 
     private JPanel buildContent() {
         JTable table = new JTable(tableModel);
-        table.setRowHeight(28);
+        Theme.styleTable(table);
         table.setFocusable(false);
         table.setRowSelectionAllowed(false);
-        table.setGridColor(Theme.LINE);
-        table.getTableHeader().setReorderingAllowed(false);
         DefaultTableCellRenderer rightAlign = new DefaultTableCellRenderer();
         rightAlign.setHorizontalAlignment(SwingConstants.RIGHT);
         for (int c = 1; c < table.getColumnCount(); c++) {
@@ -75,15 +76,21 @@ final class AccuracyPanel extends JPanel {
         table.getColumnModel().getColumn(0).setPreferredWidth(220);
 
         JScrollPane tableScroll = Theme.styleScrollPane(new JScrollPane(table));
-        tableScroll.setPreferredSize(new Dimension(600, 261)); // header + 6 rows without a scrollbar
+        tableScroll.setPreferredSize(new Dimension(600, 296)); // header + 6 rows without a scrollbar
         tableScroll.setBorder(Theme.section("Results"));
 
         JPanel chartBox = new JPanel(new BorderLayout());
         chartBox.setBorder(Theme.section("Top-1 accuracy (the right word is the first suggestion)"));
         chartBox.add(chart, BorderLayout.CENTER);
 
+        contextLabel.setFont(Theme.TEXT_FONT.deriveFont(Font.BOLD));
+        contextLabel.setBorder(Theme.padding(4));
+        JPanel tableArea = new JPanel(new BorderLayout());
+        tableArea.add(tableScroll, BorderLayout.CENTER);
+        tableArea.add(contextLabel, BorderLayout.SOUTH);
+
         JPanel content = new JPanel(new BorderLayout(0, Theme.PADDING));
-        content.add(tableScroll, BorderLayout.NORTH);
+        content.add(tableArea, BorderLayout.NORTH);
         content.add(chartBox, BorderLayout.CENTER);
         return content;
     }
@@ -92,9 +99,17 @@ final class AccuracyPanel extends JPanel {
     private void runEvaluation() {
         runButton.setEnabled(false);
         statusLabel.setText("Running... (a few seconds)");
+        contextLabel.setText(" ");
         new SwingWorker<List<AccuracyResult>, Void>() {
+            private volatile String contextText = " ";
+
             @Override
             protected List<AccuracyResult> doInBackground() throws Exception {
+                try {
+                    contextText = AccuracyEvaluator.runContextDefault().summary();
+                } catch (IOException | DictionaryLoadException e) {
+                    contextText = "Context check not measured: " + e.getMessage();
+                }
                 return AccuracyEvaluator.runDefault();
             }
 
@@ -102,6 +117,7 @@ final class AccuracyPanel extends JPanel {
             protected void done() {
                 try {
                     showResults(get());
+                    contextLabel.setText(contextText);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     statusLabel.setText("The accuracy test was interrupted.");
@@ -137,13 +153,13 @@ final class AccuracyPanel extends JPanel {
     /** Custom Java 2D bar chart: one bar per configuration, height = top-1 accuracy (0 to 100 %). */
     private static final class BarChartPanel extends JPanel {
 
-        private static final Color[] COLORS = {new Color(0x9CA3AF), new Color(0x6B7280), new Color(0x60A5FA), Theme.ACCENT,
-            new Color(0xFBBF24), new Color(0xD97706)};
+        private static final Color[] COLORS = {Theme.CHART_GREY, Theme.CHART_DARK_GREY, Theme.CHART_LIGHT_BLUE, Theme.ACCENT,
+            Theme.CHART_AMBER, Theme.WARNING};
 
         private List<AccuracyResult> data = Collections.emptyList();
 
         private BarChartPanel() {
-            setBackground(Color.WHITE);
+            setBackground(Theme.SURFACE);
             setPreferredSize(new Dimension(600, 280));
         }
 
@@ -206,7 +222,7 @@ final class AccuracyPanel extends JPanel {
                 g2.fillRoundRect(barX, barY, barWidth, barHeight, 6, 6);
 
                 // the value above the bar
-                g2.setColor(Theme.HEADER_BACKGROUND);
+                g2.setColor(Theme.TEXT);
                 g2.setFont(Theme.TEXT_FONT.deriveFont(Font.BOLD, 13f));
                 String value = String.format("%.1f%%", r.getTop1Percent());
                 g2.drawString(value, barX + (barWidth - g2.getFontMetrics().stringWidth(value)) / 2, barY - 6);

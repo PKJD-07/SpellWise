@@ -1,7 +1,9 @@
 package com.spellwise.ui;
 
+import com.spellwise.context.ContextError;
 import com.spellwise.engine.Misspelling;
 import com.spellwise.engine.Token;
+import java.util.Collections;
 import java.util.List;
 import javax.swing.JTextArea;
 import javax.swing.text.BadLocationException;
@@ -15,14 +17,24 @@ final class MisspellingHighlighter {
     private static final Highlighter.HighlightPainter SELECTED_PAINTER =
             new DefaultHighlighter.DefaultHighlightPainter(Theme.SELECTED_WORD_BACKGROUND);
 
+    private static final Highlighter.HighlightPainter CONTEXT_PAINTER = new WavyUnderlinePainter(Theme.CONTEXT_UNDERLINE);
+
     private final Highlighter highlighter;
+    private List<ContextError> contextErrors = Collections.emptyList(); // drawn with a blue wave by paint()
 
     MisspellingHighlighter(JTextArea textArea) {
         this.highlighter = textArea.getHighlighter();
     }
 
+    /** Removes every highlight, including the context errors. */
     void clear() {
         highlighter.removeAllHighlights();
+        contextErrors = Collections.emptyList();
+    }
+
+    /** The context errors to draw (blue wave) the next time paint() runs. */
+    void setContextErrors(List<ContextError> errors) {
+        contextErrors = errors;
     }
 
     /**
@@ -30,7 +42,14 @@ final class MisspellingHighlighter {
      * Redrawing all of them is simplest, because the highlighter paints overlapping ones in a fixed order.
      */
     void paint(List<Misspelling> misspellings, int selectedIndex) {
-        clear();
+        highlighter.removeAllHighlights();
+        for (ContextError error : contextErrors) {
+            try {
+                highlighter.addHighlight(error.getToken().getStart(), error.getToken().getEnd(), CONTEXT_PAINTER);
+            } catch (BadLocationException e) {
+                throw new IllegalStateException("Token is outside the text: " + error.getToken(), e);
+            }
+        }
         for (int i = 0; i < misspellings.size(); i++) {
             Token token = misspellings.get(i).getToken();
             try {

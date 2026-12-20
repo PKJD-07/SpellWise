@@ -9,21 +9,28 @@ import java.awt.RenderingHints;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JScrollBar;
+import javax.swing.plaf.ComponentUI;
 import javax.swing.plaf.basic.BasicScrollBarUI;
 
 /**
  * A slim, flat scroll bar: no arrow buttons, no track background, and a rounded grey thumb that
  * gets darker when the mouse is over it or while it is dragged. The thumb is hidden when the
  * content fits and there is nothing to scroll.
+ * Theme.install() registers it for every scroll bar (also those in dialogs such as the file chooser);
+ * the class is public only because Swing creates it by name.
  */
-final class ModernScrollBarUI extends BasicScrollBarUI {
+public final class ModernScrollBarUI extends BasicScrollBarUI {
+
+    public static ComponentUI createUI(JComponent c) {
+        return new ModernScrollBarUI();
+    }
 
     private static final int THICKNESS = 10;
     private static final int INSET = 2; // the thumb floats 2 px inside the track
     private static final int ARC = 16; // diameter of the rounded corners (radius about 8)
-    private static final Color THUMB = new Color(0xC1C7D0);
-    private static final Color THUMB_HOVER = new Color(0x9AA3B0);
-    private static final Color THUMB_DRAG = new Color(0x7A8494);
+    private static final Color THUMB = Theme.SCROLL_THUMB;
+    private static final Color THUMB_HOVER = Theme.SCROLL_THUMB_HOVER;
+    private static final Color THUMB_DRAG = Theme.SCROLL_THUMB_DRAG;
 
     @Override
     protected void installDefaults() {

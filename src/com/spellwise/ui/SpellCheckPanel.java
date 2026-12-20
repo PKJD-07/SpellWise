@@ -1,5 +1,6 @@
 package com.spellwise.ui;
 
+import com.spellwise.context.ContextError;
 import com.spellwise.dictionary.InvalidWordException;
 import com.spellwise.engine.AutoCorrectResult;
 import com.spellwise.engine.Misspelling;
@@ -8,9 +9,14 @@ import com.spellwise.engine.Suggestion;
 import com.spellwise.engine.Token;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -20,11 +26,14 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
+import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
@@ -36,7 +45,6 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
-import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.undo.CompoundEdit;
 import javax.swing.undo.UndoManager;
 
@@ -67,6 +75,12 @@ final class SpellCheckPanel extends JPanel {
     private final JButton autoCorrectButton = new JButton("Auto-correct");
     private final ResultsPanel results = new ResultsPanel();
     private final JLabel statsLabel = new JLabel(BLANK);
+    private final StatTile wordsTile = new StatTile("Words checked", Theme.TEXT);
+    private final StatTile spellingTile = new StatTile("Spelling errors", Theme.MISSPELLED_UNDERLINE);
+    private final StatTile contextTile = new StatTile("Context errors", Theme.CONTEXT_UNDERLINE);
+    private final StatTile timeTile = new StatTile("Time (ms)", Theme.TEXT);
+    private final JCheckBox contextBox = new JCheckBox("Context check", true);
+    private List<ContextError> contextErrors = Collections.emptyList(); // blue-underlined words of the shown results
 
     private SpellChecker checker;
     private CheckWorker worker; // not null while a check is running
@@ -90,7 +104,25 @@ final class SpellCheckPanel extends JPanel {
         split.setResizeWeight(0.6);
         split.setContinuousLayout(true);
         split.setBorder(null);
+        split.setDividerSize(10);
+        split.setUI(new javax.swing.plaf.basic.BasicSplitPaneUI() { // a plain divider in the page colour
+            @Override
+            public javax.swing.plaf.basic.BasicSplitPaneDivider createDefaultDivider() {
+                return new javax.swing.plaf.basic.BasicSplitPaneDivider(this) {
+                    @Override
+                    public void paint(Graphics g) {
+                        g.setColor(Theme.BACKGROUND);
+                        g.fillRect(0, 0, getWidth(), getHeight());
+                    }
+                };
+            }
+        });
+        split.setBorder(null);
         statsLabel.setBorder(Theme.padding(4));
+        contextBox.setEnabled(false); // until the checker (and its word pairs) are ready
+        contextBox.setToolTipText("Also look for correctly spelled but wrong words (their / there, then / than ...) "
+                + "and rank suggestions using the words around them");
+        add(buildStatsHeader(), BorderLayout.NORTH);
         add(split, BorderLayout.CENTER);
         add(statsLabel, BorderLayout.SOUTH);
 
@@ -112,6 +144,12 @@ final class SpellCheckPanel extends JPanel {
     /** Called once the dictionary is loaded: from now on checking is possible, so check the sample right away. */
     void setChecker(SpellChecker checker) {
         this.checker = checker;
+        boolean hasContext = checker.hasContextModel();
+        contextBox.setEnabled(hasContext);
+        if (!hasContext) {
+            contextBox.setToolTipText("data/bigrams.txt could not be loaded, so the context check is not available");
+        }
+        checker.setContextEnabled(hasContext && contextBox.isSelected());
         updateControls();
         runCheck();
     }
@@ -154,7 +192,7 @@ final class SpellCheckPanel extends JPanel {
         textArea.setFont(Theme.TEXT_FONT);
         textArea.setMargin(new Insets(6, 6, 6, 6));
         textArea.setSelectionColor(Theme.SELECTED_WORD_BACKGROUND);
-        textArea.setSelectedTextColor(Color.BLACK);
+        textArea.setSelectedTextColor(Theme.TEXT);
         LengthLimitFilter.install(textArea, MAX_TEXT_LENGTH, () -> statsLabel.setText(
                 String.format("The text is limited to %,d characters; the extra was cut off.", MAX_TEXT_LENGTH)));
 
@@ -169,7 +207,7 @@ final class SpellCheckPanel extends JPanel {
         Theme.matchSizes(checkButton, openButton, saveButton, clearButton, sampleButton, showTableButton,
                 autoCorrectButton);
 
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel buttons = new JPanel(new GridLayout(1, 0, 8, 0)); // equal buttons that share the width, so all stay visible
         buttons.add(checkButton);
         buttons.add(openButton);
         buttons.add(saveButton);
@@ -207,6 +245,12 @@ final class SpellCheckPanel extends JPanel {
         });
         showTableButton.addActionListener(e -> showDpTable());
         autoCorrectButton.addActionListener(e -> runAutoCorrect());
+        contextBox.addActionListener(e -> {
+            if (checker != null) {
+                checker.setContextEnabled(contextBox.isSelected());
+                runCheck(); // the results change when context is turned on or off
+            }
+        });
 
         autoCheckTimer.setRepeats(false); // one check per pause, not one every 350 ms
         textArea.getDocument().addDocumentListener(new DocumentChangeListener(this::textChanged));
@@ -253,8 +297,7 @@ final class SpellCheckPanel extends JPanel {
 
     /** Asks for a text file and puts its content into the text box (cut to the length limit). */
     private void openFile() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("Text files (*.txt)", "txt"));
+        JFileChooser chooser = Theme.fileChooser("Open text file");
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
@@ -270,8 +313,7 @@ final class SpellCheckPanel extends JPanel {
 
     /** Asks where to save and writes the text there; asks before replacing an existing file. */
     private void saveFile() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("Text files (*.txt)", "txt"));
+        JFileChooser chooser = Theme.fileChooser("Save text file");
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
@@ -351,8 +393,12 @@ final class SpellCheckPanel extends JPanel {
         }
         int offset = textArea.viewToModel2D(e.getPoint());
         Misspelling hit = misspellingAt(offset);
+        ContextError contextHit = hit == null ? contextErrorAt(offset) : null;
         JPopupMenu menu;
-        if (hit == null) {
+        if (contextHit != null) {
+            textArea.select(contextHit.getToken().getStart(), contextHit.getToken().getEnd());
+            menu = buildContextErrorMenu(contextHit);
+        } else if (hit == null) {
             menu = buildEditMenu();
         } else {
             Token token = hit.getToken();
@@ -371,6 +417,36 @@ final class SpellCheckPanel extends JPanel {
             }
         }
         return null;
+    }
+
+    /** The context error (blue wave) whose word contains this text position, or null. */
+    private ContextError contextErrorAt(int offset) {
+        for (ContextError error : contextErrors) {
+            if (offset >= error.getToken().getStart() && offset < error.getToken().getEnd()) {
+                return error;
+            }
+        }
+        return null;
+    }
+
+    /** The better word (click to use it) and, greyed out, why it is the better one. */
+    private JPopupMenu buildContextErrorMenu(ContextError error) {
+        JPopupMenu menu = new JPopupMenu();
+        int checkNumber = latestCheck;
+        JMenuItem better = new JMenuItem(error.getSuggestion());
+        better.setFont(better.getFont().deriveFont(Font.BOLD));
+        better.addActionListener(e -> {
+            if (canChangeText(checkNumber)) {
+                Token token = error.getToken();
+                asOneUndoStep(() -> textArea.replaceRange(error.getSuggestion(), token.getStart(), token.getEnd()));
+                runCheck();
+            }
+        });
+        menu.add(better);
+        JMenuItem why = new JMenuItem(error.explain());
+        why.setEnabled(false);
+        menu.add(why);
+        return menu;
     }
 
     private JPopupMenu buildMisspellingMenu(Misspelling misspelling) {
@@ -622,9 +698,86 @@ final class SpellCheckPanel extends JPanel {
         }
         results.showMisspellings(result.getMisspellings(),
                 result.getWordCount() == 0 ? NOTHING_TO_CHECK : "No misspellings found.");
+        contextErrors = result.getContextErrors();
+        highlighter.setContextErrors(contextErrors);
         highlighter.paint(results.getMisspellings(), -1);
-        statsLabel.setText(String.format("Words checked: %d   |   Misspellings: %d   |   Time: %d ms",
-                result.getWordCount(), result.getMisspellings().size(), result.getMillis()));
+        wordsTile.setValue(String.valueOf(result.getWordCount()));
+        spellingTile.setValue(String.valueOf(result.getMisspellings().size()));
+        contextTile.setValue(checker.isContextEnabled() ? String.valueOf(contextErrors.size()) : "off");
+        timeTile.setValue(String.valueOf(result.getMillis()));
+        statsLabel.setText(BLANK);
+    }
+
+    private void resetTiles() {
+        for (StatTile tile : List.of(wordsTile, spellingTile, contextTile, timeTile)) {
+            tile.setValue("-");
+        }
+    }
+
+    /**
+     * The four stat tiles and, under them, what the red and the blue wavy underlines mean, with the
+     * "Context check" switch at the right of the same line (it turns the blue underlines on or off).
+     */
+    private JPanel buildStatsHeader() {
+        JPanel tiles = new JPanel(new GridLayout(1, 4, 10, 0));
+        tiles.add(wordsTile);
+        tiles.add(spellingTile);
+        tiles.add(contextTile);
+        tiles.add(timeTile);
+
+        JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        legend.add(legendItem(Theme.MISSPELLED_UNDERLINE, "Red = spelling error (the word is not in the dictionary)"));
+        legend.add(legendItem(Theme.CONTEXT_UNDERLINE, "Blue = context error (a real word, but probably the wrong one)"));
+
+        JPanel legendRow = new JPanel(new BorderLayout());
+        legendRow.add(legend, BorderLayout.CENTER);
+        legendRow.add(contextBox, BorderLayout.EAST);
+
+        JPanel header = new JPanel(new BorderLayout(0, 6));
+        header.add(tiles, BorderLayout.CENTER);
+        header.add(legendRow, BorderLayout.SOUTH);
+        return header;
+    }
+
+    private static JLabel legendItem(Color color, String text) {
+        JLabel label = new JLabel(text, new WaveIcon(color), JLabel.LEFT);
+        label.setForeground(Theme.MUTED_TEXT);
+        label.setIconTextGap(6);
+        return label;
+    }
+
+    /** A short wavy line in a colour: the sample shown in the legend. */
+    private static final class WaveIcon implements Icon {
+        private final Color color;
+
+        private WaveIcon(Color color) {
+            this.color = color;
+        }
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(color);
+            int[] xs = new int[9];
+            int[] ys = new int[9];
+            for (int i = 0; i < xs.length; i++) {
+                xs[i] = x + i * 3;
+                ys[i] = y + 5 + (i % 2 == 0 ? 0 : 3);
+            }
+            g2.drawPolyline(xs, ys, xs.length);
+            g2.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 25;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 14;
+        }
     }
 
     /** If a check was asked for while the last one was stopping, start it now. */
@@ -655,6 +808,8 @@ final class SpellCheckPanel extends JPanel {
 
     private void clearResults(String message) {
         highlighter.clear();
+        contextErrors = Collections.emptyList();
+        resetTiles();
         results.clear(message);
         statsLabel.setText(BLANK);
     }

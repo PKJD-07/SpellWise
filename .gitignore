@@ -31,4 +31,5 @@ replay*.log
 bin/
 data/user_words.txt
 data/learning.txt
+data/corpus/
 CLAUDE.md
