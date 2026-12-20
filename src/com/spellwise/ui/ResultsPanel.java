@@ -3,7 +3,6 @@ package com.spellwise.ui;
 import com.spellwise.engine.Misspelling;
 import com.spellwise.engine.Suggestion;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Rectangle;
@@ -122,8 +121,8 @@ final class ResultsPanel extends JPanel {
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setCellRenderer(renderer);
         list.setFont(Theme.TEXT_FONT);
-        list.setSelectionBackground(Theme.ACCENT);
-        list.setSelectionForeground(Color.WHITE);
+        list.setSelectionBackground(Theme.SELECTION); // light tint, same as the tables
+        list.setSelectionForeground(Theme.TEXT);
     }
 
     private void wireEvents() {

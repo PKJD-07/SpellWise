@@ -1,5 +1,6 @@
 package com.spellwise.ui;
 
+import com.spellwise.context.BigramModel;
 import com.spellwise.dictionary.DictionaryLoadException;
 import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.distance.EditDistance;
@@ -9,14 +10,15 @@ import com.spellwise.index.BruteForceSearcher;
 import com.spellwise.index.CandidateSearcher;
 import com.spellwise.index.TrieSearcher;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -52,10 +54,12 @@ public final class MainFrame extends JFrame {
     private static final class LoadedResources {
         private final WordDictionary dictionary;
         private final TrieSearcher trieSearcher;
+        private final BigramModel bigrams; // null if data/bigrams.txt is missing: the context check is then switched off
 
-        private LoadedResources(WordDictionary dictionary, TrieSearcher trieSearcher) {
+        private LoadedResources(WordDictionary dictionary, TrieSearcher trieSearcher, BigramModel bigrams) {
             this.dictionary = dictionary;
             this.trieSearcher = trieSearcher;
+            this.bigrams = bigrams;
         }
     }
 
@@ -110,8 +114,10 @@ public final class MainFrame extends JFrame {
         add(buildHeader(), BorderLayout.NORTH);
         add(tabs, BorderLayout.CENTER);
         add(statusBar, BorderLayout.SOUTH);
+        Theme.finishCards(tabs); // white cards on the grey background
 
         statusBar.setAlgorithm(algorithmBox.selected().name());
+        dpTablePanel.setAlgorithm(algorithmBox.selected()); // start in step with the header dropdown
         spellCheckPanel.setBusyListener(this::onCheckBusy);
         spellCheckPanel.setShowDpTableListener((misspelled, correct) -> {
             dpTablePanel.show(misspelled, correct, algorithmBox.selected());
@@ -139,20 +145,26 @@ public final class MainFrame extends JFrame {
 
     private JPanel buildHeader() {
         JLabel title = new JLabel("SpellWise");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 24f));
-        title.setForeground(Color.WHITE);
-        JLabel subtitle = new JLabel("Intelligent spelling correction");
-        subtitle.setForeground(Theme.HEADER_SUBTLE_TEXT);
+        title.setFont(Theme.TEXT_FONT.deriveFont(Font.BOLD, 24f));
+        title.setForeground(Theme.TEXT);
+        JLabel subtitle = new JLabel("Intelligent spelling correction using dynamic programming");
+        subtitle.setForeground(Theme.MUTED_TEXT);
 
-        JPanel name = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        JPanel name = new JPanel();
+        name.setLayout(new BoxLayout(name, BoxLayout.Y_AXIS));
         name.setOpaque(false);
         name.add(title);
         name.add(subtitle);
 
         JLabel searchLabel = new JLabel("Search");
-        searchLabel.setForeground(Color.WHITE);
+        searchLabel.setForeground(Theme.MUTED_TEXT);
         JLabel algorithmLabel = new JLabel("Algorithm");
-        algorithmLabel.setForeground(Color.WHITE);
+        algorithmLabel.setForeground(Theme.MUTED_TEXT);
+        // the dropdowns and the About button are as tall as the other buttons
+        // (the search box is still empty here, so both dropdowns get a width that fits their longest entry)
+        searchBox.setPreferredSize(new Dimension(190, Theme.BUTTON_HEIGHT));
+        algorithmBox.setPreferredSize(new Dimension(230, Theme.BUTTON_HEIGHT));
+        aboutButton.setPreferredSize(new Dimension(aboutButton.getPreferredSize().width, Theme.BUTTON_HEIGHT));
 
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
         controls.setOpaque(false);
@@ -163,9 +175,9 @@ public final class MainFrame extends JFrame {
         controls.add(aboutButton);
 
         JPanel header = new JPanel(new BorderLayout());
-        header.setBackground(Theme.HEADER_BACKGROUND);
+        header.setBackground(Theme.SURFACE);
         header.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 3, 0, Theme.ACCENT),
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.LINE),
                 BorderFactory.createEmptyBorder(12, 20, 12, 20)));
         header.add(name, BorderLayout.WEST);
         header.add(controls, BorderLayout.EAST);
@@ -183,7 +195,13 @@ public final class MainFrame extends JFrame {
             protected LoadedResources doInBackground() throws DictionaryLoadException {
                 WordDictionary dictionary = WordDictionary.load();
                 TrieSearcher trieSearcher = new TrieSearcher(dictionary, selectedAlg);
-                return new LoadedResources(dictionary, trieSearcher);
+                BigramModel bigrams;
+                try {
+                    bigrams = BigramModel.load(dictionary);
+                } catch (IOException e) {
+                    bigrams = null; // the spell checker still works, only the context check is unavailable
+                }
+                return new LoadedResources(dictionary, trieSearcher, bigrams);
             }
 
             @Override
@@ -223,8 +241,10 @@ public final class MainFrame extends JFrame {
             readyMessage = "Ready (could not read data/learning.txt)";
         }
         checker = new SpellChecker(dictionary, selectedAlg, trieSearcher, learning);
+        checker.setBigramModel(resources.bigrams);
         statusBar.setBusy(false, readyMessage);
         statusBar.setWordCount(dictionary.size());
+        statusBar.setBigramCount(resources.bigrams == null ? -1 : resources.bigrams.size());
         algorithmBox.setEnabled(true);
         searchBox.setEnabled(true);
         spellCheckPanel.setChecker(checker);
@@ -252,10 +272,11 @@ public final class MainFrame extends JFrame {
 
     /** Switch the algorithm, then check the text again with it. */
     private void onAlgorithmChosen() {
+        EditDistance chosen = algorithmBox.selected();
+        dpTablePanel.setAlgorithm(chosen); // the DP Table tab follows the header dropdown
         if (checker == null) {
             return;
         }
-        EditDistance chosen = algorithmBox.selected();
         checker.setAlgorithm(chosen);
         statusBar.setAlgorithm(chosen.name());
         spellCheckPanel.runCheck();

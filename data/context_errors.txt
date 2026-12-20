@@ -1,0 +1,45 @@
+# Real-word errors: a correctly spelled but wrong word inside a sentence.
+# Format: <sentence> | <wrong word that is written> | <word that was meant>
+# Written by the SpellWise team. The evaluation checks that the wrong word is flagged with the right
+# suggestion, and that the same sentence with the right word put in is NOT flagged (a false alarm).
+I parked there car outside. | there | their
+This is better then that. | then | than
+Your going to love this movie. | your | you're
+The dog wagged it's tail. | it's | its
+I have more books then you. | then | than
+She said they're house was too small. | they're | their
+Their is a spider on the wall. | their | there
+Can I come to? | to | too
+I don't know weather it will rain tomorrow. | weather | whether
+Please except my apology. | except | accept
+Everyone went to the party accept Tom. | accept | except
+The medicine had a bad affect on him. | affect | effect
+How will this effect the result? | effect | affect
+Don't loose your keys. | loose | lose
+The screw is lose. | lose | loose
+It was a quite night. | quite | quiet
+The test was quiet hard. | quiet | quite
+I have to many things to do. | to | too
+We bought too tickets. | too | two
+Their going to the park. | their | they're
+Is this you're book? | you're | your
+The company lost it's best player. | it's | its
+Its a beautiful day today. | its | it's
+I would rather walk then drive. | then | than
+First we ate, than we left. | than | then
+They forgot there umbrellas at home. | there | their
+Put the books over their. | their | there
+I think your right about this. | your | you're
+Look at they're faces. | they're | their
+The kids are to tired to play. | to | too
+He is taller then his brother. | then | than
+Check the whether before you leave. | whether | weather
+We need to loose some weight. | loose | lose
+I can't except this gift. | except | accept
+The new law had a positive affect on trade. | affect | effect
+The library is very quite today. | quite | quiet
+Its raining outside. | its | it's
+Please bring you're coat. | you're | your
+I like him more then her. | then | than
+She is two kind to say no. | two | too
+There going to be late. | there | they're

@@ -1,7 +1,6 @@
 package com.spellwise.ui;
 
 import com.spellwise.distance.DistanceMatrix;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 import javax.swing.BorderFactory;
@@ -36,9 +35,9 @@ final class DPCellRenderer extends DefaultTableCellRenderer {
         } else if (model.isComplete() && matrix.isOnPath(row, column)) {
             setBackground(Theme.PATH_BACKGROUND);
         } else {
-            setBackground(Color.WHITE);
+            setBackground(Theme.SURFACE);
         }
-        setForeground(isAnswer && model.isFilled(row, column) ? Theme.ACCENT : Color.BLACK);
+        setForeground(isAnswer && model.isFilled(row, column) ? Theme.ACCENT : Theme.TEXT);
         setFont(isAnswer ? BOLD : NORMAL);
         // the cell the user clicked (to see its explanation) gets a blue outline
         setBorder(model.isSelected(row, column) ? BorderFactory.createLineBorder(Theme.ACCENT, 2) : null);

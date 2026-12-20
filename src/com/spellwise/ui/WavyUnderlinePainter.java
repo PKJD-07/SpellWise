@@ -1,5 +1,6 @@
 package com.spellwise.ui;
 
+import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -13,7 +14,7 @@ import javax.swing.text.Position;
 import javax.swing.text.View;
 
 /**
- * Draws a red wavy line under a word (like the spell check in a word processor).
+ * Draws a wavy line (red by default, blue for context errors) under a word (like the spell check in a word processor).
  * It is a LayerPainter, so the text area's highlighter calls paintLayer() for every
  * highlight that uses it, and we draw the zigzag just below the letters.
  */
@@ -21,6 +22,17 @@ final class WavyUnderlinePainter extends LayeredHighlighter.LayerPainter {
 
     private static final int STEP = 3;   // pixels between the peaks of the wave
     private static final int HEIGHT = 2; // how high the wave goes
+
+    private final Color color;
+
+    /** A red wave (spelling errors). */
+    WavyUnderlinePainter() {
+        this(Theme.MISSPELLED_UNDERLINE);
+    }
+
+    WavyUnderlinePainter(Color color) {
+        this.color = color;
+    }
 
     /** Called by the highlighter while it paints the text (the normal path). */
     @Override
@@ -55,11 +67,11 @@ final class WavyUnderlinePainter extends LayeredHighlighter.LayerPainter {
     }
 
     /** Draws the zigzag along the bottom edge of the area. */
-    private static void drawWave(Graphics g, Rectangle area) {
+    private void drawWave(Graphics g, Rectangle area) {
         Graphics2D g2 = (Graphics2D) g.create();
         try {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(Theme.MISSPELLED_UNDERLINE);
+            g2.setColor(color);
             int baseY = area.y + area.height - HEIGHT - 1;
             int right = area.x + area.width;
             int points = Math.max(area.width, 0) / STEP + 2; // a negative width (word wrapped onto two lines) draws a short line

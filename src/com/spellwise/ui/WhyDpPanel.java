@@ -88,12 +88,10 @@ final class WhyDpPanel extends JPanel {
 
     private JPanel buildCenter() {
         JTable resultTable = new JTable(resultModel);
-        resultTable.setRowHeight(24);
+        Theme.styleTable(resultTable);
         resultTable.setFocusable(false);
         resultTable.setRowSelectionAllowed(false);
-        resultTable.setGridColor(Theme.LINE);
-        resultTable.getTableHeader().setReorderingAllowed(false);
-        resultTable.setPreferredScrollableViewportSize(new Dimension(440, 3 * 24));
+        resultTable.setPreferredScrollableViewportSize(new Dimension(440, 3 * (Theme.ROW_HEIGHT + 1)));
         // the work counts are the main result, so that column is bold and larger
         DefaultTableCellRenderer countRenderer = new DefaultTableCellRenderer();
         countRenderer.setHorizontalAlignment(SwingConstants.RIGHT);

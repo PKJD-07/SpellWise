@@ -79,11 +79,11 @@ final class AboutDialog extends JDialog {
         content.setBorder(Theme.padding(28));
 
         content.add(label("SpellWise", Theme.TEXT_FONT.deriveFont(Font.BOLD, 32f), Theme.ACCENT));
-        content.add(label("Intelligent Spelling Correction", Theme.TEXT_FONT.deriveFont(Font.PLAIN, 17f), Color.BLACK));
+        content.add(label("Intelligent Spelling Correction", Theme.TEXT_FONT.deriveFont(Font.PLAIN, 17f), Theme.TEXT));
         content.add(label("Edit-distance dynamic programming (Levenshtein and Damerau-Levenshtein)",
                 Theme.TEXT_FONT.deriveFont(Font.PLAIN, 13f), Theme.MUTED_TEXT));
         content.add(Box.createVerticalStrut(18));
-        content.add(label(COURSE_LINE, Theme.TEXT_FONT.deriveFont(Font.BOLD, 14f), Color.BLACK));
+        content.add(label(COURSE_LINE, Theme.TEXT_FONT.deriveFont(Font.BOLD, 14f), Theme.TEXT));
         content.add(Box.createVerticalStrut(18));
         content.add(label("Team", Theme.TEXT_FONT.deriveFont(Font.BOLD, 16f), Theme.ACCENT));
         content.add(Box.createVerticalStrut(4));
@@ -93,7 +93,7 @@ final class AboutDialog extends JDialog {
             content.add(label("No team members listed yet. Add names to " + TEAM_FILE + ".", Theme.TEXT_FONT, Theme.MUTED_TEXT));
         }
         for (String name : team) {
-            content.add(label(name, Theme.TEXT_FONT, Color.BLACK));
+            content.add(label(name, Theme.TEXT_FONT, Theme.TEXT));
         }
         content.add(Box.createVerticalStrut(18));
         content.add(label("Word list credits: see data/NOTICE.txt", Theme.TEXT_FONT.deriveFont(Font.PLAIN, 12f), Theme.MUTED_TEXT));

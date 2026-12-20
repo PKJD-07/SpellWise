@@ -18,8 +18,24 @@ class DPTableModelTest {
     }
 
     @Test
+    void tehVsTheHasFourDataColumnsAndFourRows() {
+        DPTableModel small = new DPTableModel(new LevenshteinDistance().computeMatrix("teh", "the"));
+        assertEquals(4, small.getColumnCount()); // ε, t, h, e (row labels are not a column)
+        assertEquals(4, small.getRowCount());
+        assertEquals("ε", small.getColumnName(0));
+        assertEquals("t", small.getColumnName(1));
+        assertEquals("h", small.getColumnName(2));
+        assertEquals("e", small.getColumnName(3));
+        assertEquals("ε", small.getRowLabel(0));
+        assertEquals("t", small.getRowLabel(1));
+        assertEquals("e", small.getRowLabel(2));
+        assertEquals("h", small.getRowLabel(3));
+        assertEquals(2, small.getValueAt(3, 3)); // D[3][3] is the answer
+    }
+
+    @Test
     void columnHeadersAreTheLettersOfTheCorrectWordAfterAnEmptyFirstOne() {
-        assertEquals("", model.getColumnName(0));
+        assertEquals("ε", model.getColumnName(0));
         String[] expected = {"s", "i", "t", "t", "i", "n", "g"};
         for (int j = 0; j < expected.length; j++) {
             assertEquals(expected[j], model.getColumnName(j + 1));
@@ -28,7 +44,7 @@ class DPTableModelTest {
 
     @Test
     void rowLabelsAreTheLettersOfTheMisspelledWordAfterAnEmptyFirstOne() {
-        assertEquals("", model.getRowLabel(0));
+        assertEquals("ε", model.getRowLabel(0));
         String[] expected = {"k", "i", "t", "t", "e", "n"};
         for (int i = 0; i < expected.length; i++) {
             assertEquals(expected[i], model.getRowLabel(i + 1));

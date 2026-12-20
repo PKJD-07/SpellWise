@@ -1,9 +1,9 @@
 package com.spellwise.ui;
 
+import com.spellwise.distance.DamerauLevenshteinDistance;
 import com.spellwise.distance.DistanceMatrix;
 import com.spellwise.distance.EditDistance;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -27,12 +27,10 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JViewport;
 import javax.swing.Scrollable;
-import javax.swing.SwingConstants;
 import javax.swing.Timer;
-import javax.swing.table.DefaultTableCellRenderer;
 
 /**
- * The "DP Table" tab: type two words, pick an algorithm and see the whole edit-distance
+ * The "DP Table" tab: type two words (the algorithm is the one chosen in the window header) and see the whole edit-distance
  * table, the path that backtracking takes through it, and the resulting edit steps.
  * Each word is limited to 30 letters, so the table is tiny (at most 31 x 31) and is computed
  * right on the Swing thread without any delay.
@@ -45,15 +43,19 @@ final class DPTablePanel extends JPanel {
     private static final int MAX_LENGTH = 30;
     private static final int CELL_WIDTH = 46;
     private static final int CELL_HEIGHT = 30;
+    private static final int MAX_VISIBLE_COLUMNS = 12;
     private static final Font BIG_FONT = Theme.TEXT_FONT.deriveFont(Font.BOLD, 16f);
     private static final String HINT = "Click any filled cell to see how its number was computed.";
 
     private final JTextField misspelledField = new JTextField("recieve", 16);
     private final JTextField correctField = new JTextField("receive", 16);
-    private final AlgorithmBox algorithmBox = new AlgorithmBox();
+    // the algorithm comes from the dropdown in the window header (see setAlgorithm)
+    private EditDistance algorithm = new DamerauLevenshteinDistance();
+    private final JLabel algorithmNote = new JLabel();
     private final JButton computeButton = Theme.primaryButton("Compute");
     private final JLabel messageLabel = new JLabel(" ");
     private final JTable table = new JTable();
+    private final JPanel tableHolder = new JPanel(new BorderLayout()); // keeps the table pane only as wide as needed
     private final DefaultListModel<String> rowLabels = new DefaultListModel<>();
     private final JList<String> rowHeader = new JList<>(rowLabels);
     private final JLabel distanceLabel = new JLabel(" ");
@@ -94,7 +96,6 @@ final class DPTablePanel extends JPanel {
         computeButton.addActionListener(e -> compute());
         misspelledField.addActionListener(e -> compute()); // Enter key
         correctField.addActionListener(e -> compute());
-        algorithmBox.addActionListener(e -> compute());
         for (JTextField field : List.of(misspelledField, correctField)) {
             field.getDocument().addDocumentListener(new DocumentChangeListener(() -> messageLabel.setText(" ")));
             LengthLimitFilter.install(field, MAX_LENGTH,
@@ -112,7 +113,13 @@ final class DPTablePanel extends JPanel {
     void show(String misspelled, String correct, EditDistance algorithm) {
         misspelledField.setText(misspelled);
         correctField.setText(correct);
-        algorithmBox.select(algorithm.name());
+        setAlgorithm(algorithm);
+    }
+
+    /** Called when the header's Algorithm dropdown changes: shows the table again with that algorithm. */
+    void setAlgorithm(EditDistance algorithm) {
+        this.algorithm = algorithm;
+        algorithmNote.setText("Algorithm: " + algorithm.name() + "  (change it at the top)");
         compute();
     }
 
@@ -124,13 +131,14 @@ final class DPTablePanel extends JPanel {
         row.add(misspelledField);
         row.add(label("Correct", correctField));
         row.add(correctField);
-        row.add(label("Algorithm", algorithmBox));
-        row.add(algorithmBox);
         row.add(computeButton);
+        row.add(algorithmNote);
         row.add(messageLabel); // only shows text when the input is refused
         misspelledField.setFont(Theme.TEXT_FONT);
         correctField.setFont(Theme.TEXT_FONT);
         messageLabel.setForeground(Theme.ERROR_TEXT);
+        algorithmNote.setForeground(Theme.MUTED_TEXT);
+        algorithmNote.setText("Algorithm: " + algorithm.name() + "  (change it at the top)");
 
         JPanel controls = new JPanel(new BorderLayout());
         controls.setBorder(Theme.section("Words"));
@@ -147,12 +155,12 @@ final class DPTablePanel extends JPanel {
     }
 
     private JPanel buildTableSection() {
-        JPanel corner = new JPanel();
+        JPanel corner = new JPanel() { }; // a subclass, so Theme.finishCards keeps its header colour
         corner.setBackground(Theme.HEADER_CELL_BACKGROUND);
         JScrollPane scroll = Theme.styleScrollPane(new JScrollPane(table));
         scroll.setRowHeaderView(rowHeader);
         scroll.setCorner(JScrollPane.UPPER_LEFT_CORNER, corner);
-        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.getViewport().setBackground(Theme.SURFACE);
 
         JLabel legend = new JLabel("<html>Blue = the cell being filled.  Orange = the cells it reads from.  "
                 + "Yellow = the optimal path (shown when the table is complete).<br>"
@@ -165,7 +173,10 @@ final class DPTablePanel extends JPanel {
 
         JPanel section = new JPanel(new BorderLayout(0, 6));
         section.setBorder(Theme.section("DP table"));
-        section.add(scroll, BorderLayout.CENTER);
+        // the scroll pane sits at the left and is only as wide as the table needs (no leftover width)
+        tableHolder.setOpaque(false);
+        tableHolder.add(scroll, BorderLayout.WEST);
+        section.add(tableHolder, BorderLayout.CENTER);
         section.add(south, BorderLayout.SOUTH);
         return section;
     }
@@ -229,13 +240,9 @@ final class DPTablePanel extends JPanel {
         table.setFocusable(false);
         table.setRowSelectionAllowed(false);
         table.setPreferredScrollableViewportSize(new Dimension(CELL_WIDTH * 10, CELL_HEIGHT * 7));
-        table.getTableHeader().setReorderingAllowed(false);
+        Theme.styleTableHeader(table.getTableHeader(), true);
         table.getTableHeader().setResizingAllowed(false);
         table.getTableHeader().setFont(BIG_FONT);
-        if (table.getTableHeader().getDefaultRenderer() instanceof DefaultTableCellRenderer) {
-            ((DefaultTableCellRenderer) table.getTableHeader().getDefaultRenderer())
-                    .setHorizontalAlignment(SwingConstants.CENTER);
-        }
         // clicking a cell explains how it was computed
         table.addMouseListener(new MouseAdapter() {
             @Override
@@ -266,7 +273,7 @@ final class DPTablePanel extends JPanel {
         timer.stop(); // new words: any running animation is out of date
         String misspelled = misspelledField.getText().trim();
         String correct = correctField.getText().trim();
-        showMatrix(algorithmBox.selected().computeMatrix(misspelled, correct));
+        showMatrix(algorithm.computeMatrix(misspelled, correct));
     }
 
     private void showMatrix(DistanceMatrix matrix) {
@@ -275,6 +282,11 @@ final class DPTablePanel extends JPanel {
         for (int c = 0; c < table.getColumnCount(); c++) {
             table.getColumnModel().getColumn(c).setPreferredWidth(CELL_WIDTH);
         }
+        // viewport fits the data columns exactly (up to 12, then it scrolls sideways)
+        int visibleColumns = Math.min(table.getColumnCount(), MAX_VISIBLE_COLUMNS);
+        table.setPreferredScrollableViewportSize(new Dimension(CELL_WIDTH * visibleColumns, CELL_HEIGHT * 7));
+        tableHolder.revalidate(); // the scroll pane is a validate root, so refresh its holder directly
+        tableHolder.repaint();
         rowLabels.clear();
         for (int r = 0; r < model.getRowCount(); r++) {
             rowLabels.addElement(model.getRowLabel(r));

@@ -1,10 +1,12 @@
 package com.spellwise.ui;
 
+import com.spellwise.context.ContextError;
 import com.spellwise.engine.Misspelling;
 import com.spellwise.engine.SpellChecker;
 import com.spellwise.engine.Token;
 import com.spellwise.engine.Tokenizer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -22,12 +24,15 @@ final class CheckWorker extends SwingWorker<CheckWorker.Result, Void> {
     /** What a finished (or cancelled) check produced. */
     static final class Result {
         private final List<Misspelling> misspellings;
+        private final List<ContextError> contextErrors;
         private final int wordCount;
         private final long millis;
         private final boolean cancelled;
 
-        Result(List<Misspelling> misspellings, int wordCount, long millis, boolean cancelled) {
+        Result(List<Misspelling> misspellings, List<ContextError> contextErrors, int wordCount, long millis,
+               boolean cancelled) {
             this.misspellings = misspellings;
+            this.contextErrors = contextErrors;
             this.wordCount = wordCount;
             this.millis = millis;
             this.cancelled = cancelled;
@@ -35,6 +40,11 @@ final class CheckWorker extends SwingWorker<CheckWorker.Result, Void> {
 
         List<Misspelling> getMisspellings() {
             return misspellings;
+        }
+
+        /** Correctly spelled but probably wrong words (blue underline); empty if the context check is off. */
+        List<ContextError> getContextErrors() {
+            return contextErrors;
         }
 
         /** How many words were looked at (fewer than the whole text if the check was cancelled). */
@@ -86,17 +96,20 @@ final class CheckWorker extends SwingWorker<CheckWorker.Result, Void> {
         List<Token> tokens = new Tokenizer().tokenize(text);
         List<Misspelling> found = new ArrayList<>();
         int checked = 0;
-        for (Token token : tokens) {
+        for (int i = 0; i < tokens.size(); i++) {
+            Token token = tokens.get(i);
             if (cancelRequested.get()) {
-                return new Result(found, checked, millisSince(start), true);
+                return new Result(found, Collections.emptyList(), checked, millisSince(start), true);
             }
             if (!checker.isCorrect(token.getWord())) {
-                found.add(new Misspelling(token, checker.suggest(token.getWord())));
+                // suggestions are ranked with the neighbouring words when the context check is on
+                found.add(new Misspelling(token, checker.suggestInContext(text, tokens, i)));
             }
             checked++;
             setProgress(100 * checked / tokens.size());
         }
-        return new Result(found, checked, millisSince(start), false);
+        List<ContextError> contextErrors = checker.checkContext(text, tokens); // empty when context is off
+        return new Result(found, contextErrors, checked, millisSince(start), false);
     }
 
     private static long millisSince(long startNanos) {

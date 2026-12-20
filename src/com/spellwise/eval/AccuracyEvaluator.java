@@ -1,5 +1,7 @@
 package com.spellwise.eval;
 
+import com.spellwise.context.BigramModel;
+import com.spellwise.context.ContextError;
 import com.spellwise.dictionary.DictionaryLoadException;
 import com.spellwise.dictionary.WordDictionary;
 import com.spellwise.distance.DamerauLevenshteinDistance;
@@ -17,6 +19,8 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Measures how good the suggestions are. For every "misspelling correct" pair in
@@ -81,6 +85,71 @@ public final class AccuracyEvaluator {
             }
         }
         return pairs;
+    }
+
+    // ---------- context check (real-word errors) ----------
+
+    /** Where the real-word error sentences live, relative to the project folder. */
+    public static final Path CONTEXT_FILE = Paths.get("data", "context_errors.txt");
+
+    /** One sentence with a real-word error: the wrong word that is written and the word that was meant. */
+    public static final class ContextCase {
+        private final String sentence;
+        private final String wrong;
+        private final String right;
+
+        public ContextCase(String sentence, String wrong, String right) {
+            this.sentence = sentence;
+            this.wrong = wrong;
+            this.right = right;
+        }
+
+        String corrected() {
+            Matcher match = Pattern.compile("(?<![\\p{L}'])" + Pattern.quote(wrong) + "(?![\\p{L}'])",
+                    Pattern.CASE_INSENSITIVE).matcher(sentence);
+            return match.find() ? sentence.substring(0, match.start()) + right + sentence.substring(match.end()) : sentence;
+        }
+    }
+
+    /** Loads the word list, the word pairs and the sentences, then measures the context check. */
+    public static ContextAccuracyResult runContextDefault() throws DictionaryLoadException, IOException {
+        WordDictionary dictionary = WordDictionary.load(WordDictionary.DEFAULT_FILE);
+        SpellChecker checker = new SpellChecker(dictionary);
+        checker.setBigramModel(BigramModel.load(dictionary));
+        return evaluateContext(checker, loadContextCases(CONTEXT_FILE));
+    }
+
+    /** Reads "sentence | wrong | right" lines; blank lines and lines starting with # are skipped. */
+    public static List<ContextCase> loadContextCases(Path file) throws IOException {
+        List<ContextCase> cases = new ArrayList<>();
+        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            String[] parts = trimmed.split("\\s*\\|\\s*");
+            if (parts.length == 3) {
+                cases.add(new ContextCase(parts[0], parts[1].toLowerCase(Locale.ROOT), parts[2].toLowerCase(Locale.ROOT)));
+            }
+        }
+        return cases;
+    }
+
+    /** Counts the errors found in the wrong sentences and the words flagged in the corrected ones. */
+    public static ContextAccuracyResult evaluateContext(SpellChecker checker, List<ContextCase> cases) {
+        int found = 0;
+        int falseAlarms = 0;
+        for (ContextCase test : cases) {
+            for (ContextError error : checker.checkContext(test.sentence)) {
+                if (error.getToken().getWord().equalsIgnoreCase(test.wrong)
+                        && error.getSuggestion().equalsIgnoreCase(test.right)) {
+                    found++;
+                    break;
+                }
+            }
+            falseAlarms += checker.checkContext(test.corrected()).size();
+        }
+        return new ContextAccuracyResult(cases.size(), found, falseAlarms);
     }
 
     /** Levenshtein basic, Levenshtein smart, Damerau basic, Damerau smart (in this order). */
